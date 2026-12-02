@@ -396,7 +396,7 @@ function ClockCard({ games, prev, compare }: { games: StoredGame[]; prev: Stored
         </li>
         <li>
           <div className="rt-head">
-            <span className="rt-label">Deciding move with under 1 min left</span>
+            <span className="rt-label">Under 1 min at the deciding move</span>
             <span className="small rt-nums">{share !== undefined ? <b className={share >= 25 ? 'bad-h' : ''}>{share}% of losses</b> : <span className="muted">no analysed losses</span>}</span>
           </div>
           {share !== undefined && (

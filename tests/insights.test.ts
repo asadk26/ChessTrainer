@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { storedFromPgn } from './helpers';
 import type { MoveEval, StoredGame } from '../src/domain/types';
-import { filterInsights, higherRated, MIN_GAMES, openingDetail, openingGroups, periodDelta, previousPeriod, scoreOf } from '../src/analysis/insights';
+import { filterInsights, higherRated, MIN_GAMES, openingDetail, openingGroups, periodDelta, previousPeriod, scoreOf, variationLabel } from '../src/analysis/insights';
 import { decidedIn, evalAfterOpening, phaseBounds, phaseOf, phaseStats } from '../src/analysis/phases';
 import { clockStats, mmss } from '../src/analysis/clock';
 import { filterGames, myOpenings } from '../src/analysis/gameList';
@@ -120,6 +120,8 @@ describe('openings by side', () => {
     const d = openingDetail([adv, ...games], 'mine', 'b', 'Caro-Kann Defence');
     expect(d.games).toHaveLength(3);
     expect(d.variations.map((v) => v.key).sort()).toEqual(['Caro-Kann Defence', 'Caro-Kann Defense: Advance Variation']);
+    expect(d.variations.map((v) => v.label).sort()).toEqual(['Advance Variation', 'Caro-Kann Defence']);
+    expect(variationLabel('Sicilian Defense: Najdorf', "King's Pawn (1.e4)")).toBe('Sicilian Defense: Najdorf');
   });
 });
 

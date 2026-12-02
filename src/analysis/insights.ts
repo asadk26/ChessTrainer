@@ -99,6 +99,13 @@ export interface OpeningDetail {
   phases: PhaseStats;
 }
 
+const norm = (s: string) => s.toLowerCase().replace(/defence/g, 'defense');
+/** "English Opening: Four Knights" under "English Opening" reads "Four Knights"; anything else stays whole. */
+export function variationLabel(full: string, opening: string): string {
+  const i = full.indexOf(': ');
+  return i > 0 && norm(full.slice(0, i)) === norm(opening) ? full.slice(i + 2) : full;
+}
+
 export function openingDetail(games: StoredGame[], side: OpeningSide, color: Color, name: string): OpeningDetail {
   const matched = games.filter((g) => g.userColor === color && myOpenings(g)[side] === name);
   const evals = matched.filter((g) => g.status === 'analyzed').map(evalAfterOpening).filter((x): x is number => x !== undefined);
@@ -106,7 +113,7 @@ export function openingDetail(games: StoredGame[], side: OpeningSide, color: Col
     games: matched,
     variations: resultsBy(matched, (g) => {
       const v = gameOpening(g).name;
-      return { key: v, label: v };
+      return { key: v, label: variationLabel(v, name) };
     }),
     avgAfterOpening: evals.length ? evals.reduce((a, b) => a + b, 0) / evals.length : undefined,
     analysedForEval: evals.length,
