@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import type { StoredGame } from '../../domain/types';
 import { gameStats } from '../../analysis/engineReview';
-import { filterGames, gameOpening, openingCounts, opponentRating, shortDate, type GameFilter } from '../../analysis/gameList';
+import { filterGames, gameOpening, opponentRating, shortDate, sideOpeningCounts, type GameFilter } from '../../analysis/gameList';
 import { userOutcome } from '../../chess/outcome';
 import { navigate, useApp } from '../store';
 import { analysisQueue, deleteGame, isAnalysisRunning, pendingAnalysis, runAnalysisQueue } from '../actions';
@@ -20,18 +20,19 @@ const CHIPS: { id: GameFilter; label: string }[] = [
 export function GamesScreen() {
   const { games } = useApp();
   const [on, setOn] = useState<Set<GameFilter>>(new Set());
-  const [opening, setOpening] = useState('');
+  const [myOpening, setMyOpening] = useState('');
+  const [theirOpening, setTheirOpening] = useState('');
   const [sort, setSort] = useState<'date' | 'learn'>('date');
-  const filtered = useMemo(() => filterGames(games, on, opening || undefined), [games, on, opening]);
+  const filtered = useMemo(() => filterGames(games, on, { mine: myOpening || undefined, theirs: theirOpening || undefined }), [games, on, myOpening, theirOpening]);
   // "Most to learn": ranked games first (score), then the rest (reviewed, not analyzed yet) by date.
   const shown = useMemo(() => {
     if (sort === 'date') return filtered;
     const rank = new Map(rankGames(games).map((r, i) => [r.game.id, i]));
     return [...filtered].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
   }, [filtered, games, sort]);
-  const openings = useMemo(() => openingCounts(games), [games]);
+  const openings = useMemo(() => sideOpeningCounts(games), [games]);
   const toggle = (id: GameFilter) => setOn((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
-  const filtering = on.size > 0 || !!opening;
+  const filtering = on.size > 0 || !!myOpening || !!theirOpening;
 
   return (
     <div className="games-screen">
@@ -55,19 +56,30 @@ export function GamesScreen() {
               {c.label}
             </button>
           ))}
-          <label className={`chip select-chip ${opening ? 'on' : ''}`}>
-            <span>{opening || 'Opening'}</span>
-            <select aria-label="Filter by opening" value={opening} onChange={(e) => setOpening(e.target.value)}>
-              <option value="">Any opening</option>
-              {openings.map((o) => (
-                <option key={o.family} value={o.family}>
-                  {o.family} ({o.count})
+          <label className={`chip select-chip ${myOpening ? 'on' : ''}`}>
+            <span>{myOpening ? `Me: ${myOpening}` : 'My opening'}</span>
+            <select aria-label="Filter by your opening" value={myOpening} onChange={(e) => setMyOpening(e.target.value)}>
+              <option value="">Any (my opening)</option>
+              {openings.mine.map((o) => (
+                <option key={o.name} value={o.name}>
+                  {o.name} ({o.count})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={`chip select-chip ${theirOpening ? 'on' : ''}`}>
+            <span>{theirOpening ? `Them: ${theirOpening}` : "Opponent's opening"}</span>
+            <select aria-label="Filter by your opponent's opening" value={theirOpening} onChange={(e) => setTheirOpening(e.target.value)}>
+              <option value="">Any (opponent's opening)</option>
+              {openings.theirs.map((o) => (
+                <option key={o.name} value={o.name}>
+                  {o.name} ({o.count})
                 </option>
               ))}
             </select>
           </label>
           {filtering && (
-            <button className="chip clear" onClick={() => (setOn(new Set()), setOpening(''))}>
+            <button className="chip clear" onClick={() => (setOn(new Set()), setMyOpening(''), setTheirOpening(''))}>
               Clear
             </button>
           )}

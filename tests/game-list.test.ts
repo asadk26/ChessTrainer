@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { storedFromPgn } from './helpers';
-import { filterGames, gameOpening, openingCounts, opponentRating, shortDate } from '../src/analysis/gameList';
+import { filterGames, gameOpening, myOpenings, openingCounts, opponentRating, shortDate, sideOpeningCounts } from '../src/analysis/gameList';
 import type { StoredGame } from '../src/domain/types';
 
 const pgn = (white: string, black: string, result: string, date: string, moves: string, extra = '') =>
@@ -35,6 +35,25 @@ describe('Games list', () => {
     expect(ids(['losses', 'black'])).toEqual(['b']);
     expect(ids(['unanalyzed'])).toEqual(['c', 'b']);
     expect(ids([], 'Caro-Kann Defence')).toEqual(['b', 'a']);
+  });
+  it("splits each game's opening into yours and your opponent's, by the side you played", () => {
+    expect(myOpenings(games[0])).toEqual({ mine: "King's Pawn (1.e4)", theirs: 'Caro-Kann Defence' }); // you were White
+    expect(myOpenings(games[1])).toEqual({ mine: 'Caro-Kann Defence', theirs: "King's Pawn (1.e4)" }); // you were Black
+    expect(myOpenings(games[2])).toEqual({ mine: 'English Opening', theirs: '1...e5 vs 1.c4' });
+    expect(myOpenings(games[3])).toEqual({ mine: '1...Nf6 vs 1.d4', theirs: 'London System' }); // London is White's choice
+    const qga = mk('e', pgn('v', me, '0-1', '2026.10.21', '1. d4 d5 2. c4 dxc4'));
+    expect(myOpenings(qga)).toEqual({ mine: "Queen's Gambit Accepted", theirs: "Queen's Gambit" });
+    const rare = mk('f', pgn('u', me, '0-1', '2026.10.21', '1. g4 c6 2. Bg2 d5'));
+    expect(myOpenings(rare).mine).toBe('1...c6 vs other first moves');
+  });
+  it('filters by my opening, my opponent’s, or both', () => {
+    const ids = (o: { mine?: string; theirs?: string }) => filterGames(games, new Set(), o).map((g) => g.id);
+    expect(ids({ mine: 'Caro-Kann Defence' })).toEqual(['b']);
+    expect(ids({ theirs: 'Caro-Kann Defence' })).toEqual(['a']);
+    expect(ids({ mine: "King's Pawn (1.e4)", theirs: 'Caro-Kann Defence' })).toEqual(['a']);
+    expect(ids({ mine: "King's Pawn (1.e4)", theirs: 'London System' })).toEqual([]);
+    expect(ids({})).toEqual(['c', 'b', 'd', 'a']);
+    expect(sideOpeningCounts(games).mine.find((x) => x.name === 'Caro-Kann Defence')?.count).toBe(1);
   });
   it("shows the opponent's rating and a short date", () => {
     expect(opponentRating(games[0])).toBe(1010);
