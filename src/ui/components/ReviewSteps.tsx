@@ -116,7 +116,7 @@ export function useFindFirst(game: StoredGame, onContinue: (ply: number) => void
 
 export type LineKind = 'refutation' | 'better';
 
-/** `onExplore`: open Explore (free analysis) from the position on the board. */
+/** `onExplore`: open the Analyze board (free analysis) from the position on the board. */
 export function useLineView(game: StoredGame, onExplore?: (fen: string, label: string) => void) {
   const [view, setView] = useState<{ ply: number; kind: LineKind; idx: number } | null>(null);
   const steps = useMemo(() => {
@@ -242,7 +242,7 @@ export function useLineView(game: StoredGame, onExplore?: (fen: string, label: s
           )}
           {onExplore && (
             <button className="btn ghost" onClick={() => onExplore(board.fen, s ? `after ${s.san} in this line` : view.kind === 'refutation' ? `after ${moveLabel(p)}` : `before ${moveLabel(p)}`)}>
-              Explore
+              Analyze
             </button>
           )}
           <button className="btn ghost" onClick={() => setView(null)}>
