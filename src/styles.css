@@ -726,7 +726,7 @@ a { color: var(--accent); }
 .sparkline.down { color: var(--warn); }
 
 /* ---------------------------------------------------------------- progress */
-.progress-screen h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 1.1rem 0 0.45rem; }
+.insights-screen h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 1.1rem 0 0.45rem; }
 .record { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
 .record-main { font-size: 1.35rem; }
 .record-main .w { color: var(--accent); }
@@ -1043,3 +1043,27 @@ body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { mar
 .chip.try-another { font-size: 0.76rem; padding: 0 0.55rem; font-weight: 650; }
 .analyze-dock .explore-nav .icon { height: 2rem; width: 2.1rem; }
 .analyze-dock .explore-line { min-height: 2rem; padding-top: 0.15rem; padding-bottom: 0.15rem; }
+
+/* ---- Insights ---- */
+.insights-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 0.8rem; }
+.insights-filters .chips { margin: 0; flex-wrap: nowrap; gap: 4px; }
+.insights-filters .chip { padding: 0.25rem 0.6rem; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.card-head h3 { margin: 0; }
+.card-head .small-seg { margin: 0; flex-wrap: nowrap; }
+.card-sub { margin: 0.15rem 0 0.4rem; }
+.result-table .rt-row { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.result-table li.few { opacity: 0.55; }
+.few-tag { margin-left: 0.4rem; font-size: 0.68rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 0.4rem; vertical-align: middle; white-space: nowrap; }
+.rt-head .rt-nums { white-space: nowrap; }
+.result-bar.meter-bar { background: var(--line); }
+.result-bar .meter { background: var(--q-mistake); }
+.delta { font-weight: 700; margin-left: 0.15rem; white-space: nowrap; }
+.opening-group h4 { margin-top: 0.7rem; }
+.opening-detail { display: grid; gap: 0.4rem; padding-bottom: 0.4rem; }
+.opening-detail h4 { margin: 0.5rem 0 0; }
+.opening-detail p { margin: 0; }
+.opening-detail .btn { justify-self: start; margin-top: 0.4rem; }
+.insights-screen .gr-sheet-wrap { position: fixed; z-index: 60; }
+.insights-empty p { margin: 0; }
+.insights-screen .gr-sheet { left: 0; right: 0; max-width: 720px; margin: 0 auto; }

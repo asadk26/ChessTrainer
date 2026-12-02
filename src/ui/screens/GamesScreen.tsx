@@ -3,7 +3,7 @@ import type { StoredGame } from '../../domain/types';
 import { gameStats } from '../../analysis/engineReview';
 import { filterGames, gameOpening, opponentRating, shortDate, sideOpeningCounts, type GameFilter } from '../../analysis/gameList';
 import { userOutcome } from '../../chess/outcome';
-import { navigate, useApp } from '../store';
+import { navigate, useApp, useRoute } from '../store';
 import { analysisQueue, deleteGame, isAnalysisRunning, pendingAnalysis, runAnalysisQueue } from '../actions';
 import { ChessComSync } from '../components/ChessComSync';
 import { rankGames } from '../../coach/mostToLearn';
@@ -19,9 +19,11 @@ const CHIPS: { id: GameFilter; label: string }[] = [
 
 export function GamesScreen() {
   const { games } = useApp();
-  const [on, setOn] = useState<Set<GameFilter>>(new Set());
-  const [myOpening, setMyOpening] = useState('');
-  const [theirOpening, setTheirOpening] = useState('');
+  // A link can set the filters (Insights → "See these games"): ?mine=…&theirs=…&color=w|b.
+  const { query } = useRoute();
+  const [on, setOn] = useState<Set<GameFilter>>(() => new Set(query.get('color') === 'w' ? ['white'] : query.get('color') === 'b' ? ['black'] : []));
+  const [myOpening, setMyOpening] = useState(() => query.get('mine') ?? '');
+  const [theirOpening, setTheirOpening] = useState(() => query.get('theirs') ?? '');
   const [sort, setSort] = useState<'date' | 'learn'>('date');
   const filtered = useMemo(() => filterGames(games, on, { mine: myOpening || undefined, theirs: theirOpening || undefined }), [games, on, myOpening, theirOpening]);
   // "Most to learn": ranked games first (score), then the rest (reviewed, not analyzed yet) by date.

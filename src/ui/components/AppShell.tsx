@@ -17,12 +17,12 @@ export function ScreenHeader({ title, back, actions }: { title: ReactNode; back?
   );
 }
 
-type TabId = 'home' | 'games' | 'drills' | 'progress' | 'play';
+type TabId = 'home' | 'games' | 'drills' | 'insights' | 'play';
 const TABS: { id: TabId; label: string; to: string }[] = [
   { id: 'home', label: 'Home', to: '/' },
   { id: 'games', label: 'Games', to: '/games' },
   { id: 'drills', label: 'Drills', to: '/drills' },
-  { id: 'progress', label: 'Progress', to: '/progress' },
+  { id: 'insights', label: 'Insights', to: '/insights' },
   { id: 'play', label: 'Play', to: '/coach' },
 ];
 
@@ -30,7 +30,7 @@ const TABS: { id: TabId; label: string; to: string }[] = [
 export function tabOf(path: string): TabId {
   if (path.startsWith('/game') || path.startsWith('/import')) return 'games';
   if (path.startsWith('/drills')) return 'drills';
-  if (path.startsWith('/progress')) return 'progress';
+  if (path.startsWith('/insights') || path.startsWith('/progress')) return 'insights';
   if (path.startsWith('/coach')) return 'play';
   return 'home';
 }
@@ -65,7 +65,7 @@ const PATHS: Record<TabId | 'gear' | 'plus' | 'back' | 'forward' | 'trash' | 'wh
       <circle cx="12" cy="12" r="0.8" />
     </>
   ),
-  progress: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
+  insights: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   play: (
     <>
       <circle cx="12" cy="12" r="8.5" />

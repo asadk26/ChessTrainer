@@ -1,4 +1,4 @@
-// Results broken down for the Progress tab: by colour, opening and time of day. Results need no
+// Results broken down for the Insights tab: by colour, opening and time of day. Results need no
 // analysis, so every real game counts.
 import type { StoredGame } from '../domain/types';
 import { userOutcome } from '../chess/outcome';
