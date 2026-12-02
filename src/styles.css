@@ -1021,3 +1021,25 @@ a { color: var(--accent); }
 .chip.tried.q-mistake { border-color: var(--q-mistake); }
 .chip.tried.q-blunder { border-color: var(--q-blunder); }
 .explore-line .ms-move.engine { font-style: italic; }
+
+/* Analyze, phone layout: the board gets the room. The game's result line and tabs step aside while
+   Analyze is open (the title and back arrow stay; ✕ brings them back). */
+body:has(.gr.exploring) .game-header .game-meta, body:has(.gr.exploring) .game-header .tabs,
+body:has(.walk-analyze) .game-header .game-meta, body:has(.walk-analyze) .game-header .tabs { display: none; }
+body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { margin-bottom: 0.25rem; }
+.gr.exploring .gr-bubble.tall { min-height: 0; padding: 5px 10px; }
+.gr.exploring .explore-prompt { gap: 1px; }
+.gr.exploring .analyze-verdict, .gr.exploring .explore-eval, .gr.exploring .explore-best { font-size: 0.84rem; line-height: 1.25; }
+.analyze-dock { gap: 5px; }
+.explore-nav .options-btn { font-size: 1rem; }
+.explore-nav .options-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.analyze-options { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.analyze-options .chip.toggle { font-size: 0.78rem; padding: 0.25rem 0.6rem; min-height: 32px; }
+.analyze-options .chip.toggle.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.analyze-options .analyze-side { margin: 0; }
+/* Tried moves: wrap, two lines at most (best first, so anything cut off is the weakest). */
+.analyze-dock .tried-chips { flex-wrap: wrap; overflow: hidden; max-height: calc(2 * 26px + 4px); gap: 4px; }
+.analyze-dock .chip.tried, .analyze-dock .chip.try-another { min-height: 26px; height: 26px; line-height: 1; display: inline-flex; align-items: center; }
+.chip.try-another { font-size: 0.76rem; padding: 0 0.55rem; font-weight: 650; }
+.analyze-dock .explore-nav .icon { height: 2rem; width: 2.1rem; }
+.analyze-dock .explore-line { min-height: 2rem; padding-top: 0.15rem; padding-bottom: 0.15rem; }

@@ -97,6 +97,7 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
   const [top3, setTop3] = useState(() => readPref(PREF_TOP, false));
   const [spoilerHidden, setSpoilerHidden] = useState(false);
   const [replies, setReplies] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [pendingReply, setPendingReply] = useState<{ fen: string; at: number } | null>(null);
 
   const origin = start ? (side === 'before' ? start.before : start.after) ?? start.after ?? start.before : undefined;
@@ -254,15 +255,6 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
         <div className="explore-head">
           <span className="explore-tag">Exploring — not your game</span>
           {spinner}
-          {both && (
-            <div className="seg analyze-side" role="group" aria-label="Start from">
-              {(['before', 'after'] as const).map((s) => (
-                <button key={s} className={`seg-btn ${side === s ? 'on' : ''}`} aria-pressed={side === s} aria-label={`Start ${start[s]!.label}`} title={`Start ${start[s]!.label}`} onClick={() => setSide(s)}>
-                  {s === 'before' ? 'Before' : 'After'}
-                </button>
-              ))}
-            </div>
-          )}
           <button className="explore-close" onClick={onClose} aria-label="Close Analyze">
             ✕
           </button>
@@ -305,7 +297,7 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
       </div>
     ),
     banner: (
-      <div className="explore-dock">
+      <div className="explore-dock analyze-dock">
         <div className="explore-nav">
           <button className="icon" onClick={undo} disabled={cursor === 0} aria-label="Undo">
             ‹
@@ -324,55 +316,67 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
           <button className="icon" onClick={redo} disabled={cursor >= line.length} aria-label="Redo">
             ›
           </button>
+          <button className={`icon options-btn ${optionsOpen ? 'on' : ''}`} onClick={() => setOptionsOpen(!optionsOpen)} aria-expanded={optionsOpen} aria-controls="analyze-options" aria-label="Options" title="Options">
+            ⚙
+          </button>
         </div>
-        {triedList.length > 0 && (
-          <div className="tried-row">
-            <div className="tried-chips" aria-label="Moves tried here">
-              <span className="tried-label">Tried:</span>
-              {triedList.map((t) => (
-                <button key={t.uci} className={`chip tried q-${t.quality}`} onClick={() => play(branchStart, t.uci)} disabled={waitingForReply}>
-                  {t.san} <span className="tried-eval">{evalText(t.youCp)}</span>
-                </button>
-              ))}
-            </div>
-            <button className="btn ghost small" onClick={tryAnother} disabled={cursor === branchStart}>
-              Try another
+        {optionsOpen && (
+          <div className="analyze-options" id="analyze-options" role="group" aria-label="Analyze options">
+            {both && (
+              <div className="seg analyze-side" role="group" aria-label="Start from">
+                {(['before', 'after'] as const).map((sd) => (
+                  <button key={sd} className={`seg-btn ${side === sd ? 'on' : ''}`} aria-pressed={side === sd} aria-label={`Start ${start[sd]!.label}`} title={`Start ${start[sd]!.label}`} onClick={() => setSide(sd)}>
+                    {sd === 'before' ? 'Before' : 'After'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              className={`chip toggle ${arrowsOn ? 'on' : ''}`}
+              aria-pressed={arrowsOn}
+              onClick={() => {
+                const on = !arrowsOn;
+                setSpoilerHidden(false);
+                setShowBest(on);
+                writePref(PREF_BEST, on);
+              }}
+            >
+              Show best move
+            </button>
+            {arrowsOn && (
+              <button
+                className={`chip toggle ${top3 ? 'on' : ''}`}
+                aria-pressed={top3}
+                title="Show Stockfish's top 3 moves"
+                onClick={() => {
+                  setTop3(!top3);
+                  writePref(PREF_TOP, !top3);
+                }}
+              >
+                Top 3
+              </button>
+            )}
+            <button className={`chip toggle ${replies ? 'on' : ''}`} aria-pressed={replies} title="Stockfish plays the reply after each of your moves" onClick={() => (setReplies(!replies), setPendingReply(null))}>
+              Opponent replies
+            </button>
+            <button className="chip toggle" onClick={reset} disabled={cursor === 0} title="Back to game position">
+              ↺ Game position
             </button>
           </div>
         )}
-        <div className="explore-toggles analyze-toggles">
-          <button
-            className={`chip toggle ${arrowsOn ? 'on' : ''}`}
-            aria-pressed={arrowsOn}
-            onClick={() => {
-              const on = !arrowsOn;
-              setSpoilerHidden(false);
-              setShowBest(on);
-              writePref(PREF_BEST, on);
-            }}
-          >
-            Show best move
-          </button>
-          {arrowsOn && (
-            <button
-              className={`chip toggle ${top3 ? 'on' : ''}`}
-              aria-pressed={top3}
-              title="Show Stockfish's top 3 moves"
-              onClick={() => {
-                setTop3(!top3);
-                writePref(PREF_TOP, !top3);
-              }}
-            >
-              Top 3
+        {triedList.length > 0 && (
+          <div className="tried-chips" aria-label="Moves tried here">
+            {/* With a few candidates listed, the button shrinks to its icon so they share one row. */}
+            <button className="chip try-another" onClick={tryAnother} disabled={cursor === branchStart} aria-label="Try another" title="Try another">
+              {triedList.length >= 3 ? '↩' : '↩ Try another'}
             </button>
-          )}
-          <button className={`chip toggle ${replies ? 'on' : ''}`} aria-pressed={replies} title="Stockfish plays the reply after each of your moves" onClick={() => (setReplies(!replies), setPendingReply(null))}>
-            Opponent replies
-          </button>
-          <button className="icon explore-back" onClick={reset} disabled={cursor === 0} aria-label="Back to game position" title="Back to game position">
-            ↺
-          </button>
-        </div>
+            {triedList.map((t) => (
+              <button key={t.uci} className={`chip tried q-${t.quality}`} onClick={() => play(branchStart, t.uci)} disabled={waitingForReply}>
+                {t.san} <span className="tried-eval">{evalText(t.youCp)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     ),
     details: null,

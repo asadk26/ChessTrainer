@@ -14,6 +14,8 @@ import { MoveStrip } from './MoveStrip';
 import { CoachText, HoverProvider } from './CoachText';
 import { Verdict } from './reviewParts';
 import { usePracticeBoard } from './PracticeBoard';
+import { useAnalysisBoard, type AnalyzeStart } from './AnalysisBoard';
+import { EvalStrip } from './ReviewShell';
 import { useAiAvailable } from './AiExplain';
 import { useKeepTop } from './useKeepTop';
 
@@ -109,7 +111,12 @@ function Walk({ game, plan, w, onRegenerate, busy }: { game: StoredGame; plan: B
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [checking, setChecking] = useState(false);
   const [exploreFor, setExploreFor] = useState<number | null>(null);
-  const practice = usePracticeBoard(game, exploreFor, () => setExploreFor(null));
+  // "Try your own move" (and Analyze from a line) opens the same Analyze board as Guided Review.
+  const [analyzeAt, setAnalyzeAt] = useState<AnalyzeStart | null>(null);
+  const practice = usePracticeBoard(game, exploreFor, () => setExploreFor(null), (fen, label) =>
+    setAnalyzeAt({ key: `walk:${exploreFor}:${Date.now()}`, initial: 'after', after: { fen, label } }),
+  );
+  const analysis = useAnalysisBoard({ start: analyzeAt, orientation: user, you: user, onClose: () => setAnalyzeAt(null) });
   const anim = useRef(0);
   const [moving, setMoving] = useState(false);
 
@@ -397,6 +404,23 @@ function Walk({ game, plan, w, onRegenerate, busy }: { game: StoredGame; plan: B
     );
   } else {
     commentary = <p className="muted small walk-card">Playing through… Tap Next for the coach's next stop.</p>;
+  }
+
+  if (analysis.panels) {
+    return (
+      <HoverProvider>
+        <div className="rv walk walk-analyze">
+          <EvalStrip whiteCp={analysis.whiteCp} userColor={user} />
+          <div className="rv-grid">
+            <div className="rv-prompt">{analysis.panels.prompt}</div>
+            <div className="rv-board">
+              <Board {...analysis.panels.board} />
+            </div>
+            <div className="rv-banner">{analysis.panels.banner}</div>
+          </div>
+        </div>
+      </HoverProvider>
+    );
   }
 
   if (practice) {

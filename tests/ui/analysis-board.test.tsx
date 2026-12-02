@@ -40,7 +40,7 @@ vi.mock('../../src/ui/actions', () => ({
 }));
 
 const { useAnalysisBoard } = await import('../../src/ui/components/AnalysisBoard');
-const { analyzeStartSide } = await import('../../src/ui/components/analysisLogic');
+const { analyzeStartSide, lessonPendingAt } = await import('../../src/ui/components/analysisLogic');
 type Start = Parameters<typeof useAnalysisBoard>[0]['start'];
 
 let latest: ReturnType<typeof useAnalysisBoard>;
@@ -91,6 +91,11 @@ const move = async (uci: string) => {
   act(() => void latest.panels!.board.onMove!(uci, m.san, c.fen()));
   await settle();
 };
+/** A toggle in the Options row (opened first if it's closed). */
+const option = async (name: string) => {
+  if (!button(name)) await click(host.querySelector('.options-btn'));
+  await click(button(name));
+};
 const verdict = () => host.querySelector('.analyze-verdict')?.textContent ?? '';
 const startAt = (spoiler = false): Start => ({ key: `t${Math.random()}`, initial: 'after', after: { fen: START, label: 'before 10.dxc3', spoiler } });
 
@@ -109,15 +114,28 @@ describe('Analyze board', () => {
     await open(startAt());
     expect(latest.panels!.board.arrows).toEqual([{ from: 'b3', to: 'c3', color: 'best' }]);
     expect(host.querySelector('.explore-best')?.textContent).toMatch(/Best: 10\.Qxc3 → \+0\.4/);
-    await click(button('Top 3'));
+    await option('Top 3');
     expect(latest.panels!.board.arrows!.map((a) => a.color)).toEqual(['best', 'best2', 'best3']);
+  });
+
+  it('hides arrows only before an unfinished stop-and-think lesson, not before an untried mistake', () => {
+    const moments = [
+      { id: 'L', ply: 19, tier: 'lesson' as const },
+      { id: 'N', ply: 25, tier: 'note' as const },
+      { id: 'old', ply: 31 }, // a moment from before tiers existed counts as a lesson
+    ];
+    expect(lessonPendingAt(19, moments, new Set())).toBe(true);
+    expect(lessonPendingAt(19, moments, new Set(['L']))).toBe(false); // done
+    expect(lessonPendingAt(25, moments, new Set())).toBe(false); // a note
+    expect(lessonPendingAt(31, moments, new Set())).toBe(true);
+    expect(lessonPendingAt(39, moments, new Set())).toBe(false); // an untried mistake has no lesson: arrows show
   });
 
   it('hides arrows on an unfinished lesson position, and says why', async () => {
     await open(startAt(true));
     expect(latest.panels!.board.arrows).toEqual([]);
     expect(host.textContent).toMatch(/Arrows hidden until you've tried this lesson/);
-    await click(button('Show best move'));
+    await option('Show best move');
     expect(latest.panels!.board.arrows).toHaveLength(1);
   });
 
@@ -143,12 +161,12 @@ describe('Analyze board', () => {
   it('"Try another" returns to the branch start; the tried list keeps every candidate, best first', async () => {
     await open(startAt());
     await move('d2c3');
-    await click(button('Try another'));
+    await click(host.querySelector('.try-another'));
     expect(latest.panels!.board.fen).toBe(START);
     await move('b3c3');
-    await click(button('Try another'));
+    await click(host.querySelector('.try-another'));
     await move('b2c3');
-    await click(button('Try another'));
+    await click(host.querySelector('.try-another'));
     expect(latest.panels!.board.fen).toBe(START);
     const chips = [...host.querySelectorAll('.chip.tried')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
     expect(chips).toEqual(['Qxc3 +0.4', 'bxc3 -0.5', 'dxc3 -1.2']);
@@ -165,7 +183,7 @@ describe('Analyze board', () => {
     expect(host.querySelectorAll('.explore-line .ms-move.engine')).toHaveLength(0);
 
     await click(button('start'));
-    await click(button('Opponent replies'));
+    await option('Opponent replies');
     await move('b3c3');
     await settle(150);
     const line = () => [...host.querySelectorAll('.explore-line .ms-move')].map((b) => b.textContent);

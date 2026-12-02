@@ -1,6 +1,6 @@
 // The Analyze board's rules, kept apart from the UI so they're easy to test: where it opens, the
 // verdict for a move you try, and the "Moves tried here" list.
-import type { Color, PositionEval } from '../../domain/types';
+import type { Color, PositionEval, TeachingMoment } from '../../domain/types';
 import { positionCp, scoreToCp } from '../../analysis/evaluation';
 import { QUALITY_LABEL, gapBetween, qualityOfGap, type MoveClass, type Quality } from '../../analysis/moveQuality';
 import { evalText } from '../../coach/momentContext';
@@ -13,6 +13,16 @@ export type AnalyzeSide = 'before' | 'after';
  */
 export function analyzeStartSide(moveIsMine: boolean, cls: MoveClass | undefined): AnalyzeSide {
   return moveIsMine && (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') ? 'before' : 'after';
+}
+
+/**
+ * Arrows start hidden only where they'd spoil a stop-and-think lesson you haven't done: a teaching
+ * moment of tier 'lesson' (moments from before tiers existed count as lessons, as elsewhere) on the
+ * move about to be played from this position. An untried mistake isn't hidden: opening Analyze on
+ * it is a deliberate choice to look.
+ */
+export function lessonPendingAt(ply: number, moments: Pick<TeachingMoment, 'ply' | 'id' | 'tier'>[], doneIds: Set<string>): boolean {
+  return moments.some((m) => m.ply === ply && (m.tier ?? 'lesson') === 'lesson' && !doneIds.has(m.id));
 }
 
 export interface Verdict {

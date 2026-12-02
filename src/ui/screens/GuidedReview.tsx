@@ -18,7 +18,7 @@ import { Icon } from '../components/AppShell';
 import { evalText } from '../../coach/momentContext';
 import { useFindFirst, useLineView } from '../components/ReviewSteps';
 import { useAnalysisBoard, type AnalyzeStart } from '../components/AnalysisBoard';
-import { analyzeStartSide, type AnalyzeSide } from '../components/analysisLogic';
+import { analyzeStartSide, lessonPendingAt, type AnalyzeSide } from '../components/analysisLogic';
 import { CoachText, HoverProvider } from '../components/CoachText';
 import { MoveStrip } from '../components/MoveStrip';
 import { categoryLabel } from '../../domain/categories';
@@ -505,13 +505,13 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
     const mv = game.plies[p - 1];
     if (!mv) {
       const first = game.plies[0];
-      return setAnalyzeAt({ key: `${key}:${Date.now()}`, initial: 'after', after: { fen: first.fenBefore, label: 'at the start', spoiler: hiddenPlies.has(1) } });
+      return setAnalyzeAt({ key: `${key}:${Date.now()}`, initial: 'after', after: { fen: first.fenBefore, label: 'at the start', spoiler: lessonPendingAt(1, moments, doneIds) } });
     }
     setAnalyzeAt({
       key: `${key}:${Date.now()}`,
       initial,
-      before: { fen: mv.fenBefore, label: `before ${moveLabel(mv)}`, spoiler: hiddenPlies.has(p) },
-      after: { fen: mv.fenAfter, label: `after ${moveLabel(mv)}`, spoiler: hiddenPlies.has(p + 1) },
+      before: { fen: mv.fenBefore, label: `before ${moveLabel(mv)}`, spoiler: lessonPendingAt(p, moments, doneIds) },
+      after: { fen: mv.fenAfter, label: `after ${moveLabel(mv)}`, spoiler: lessonPendingAt(p + 1, moments, doneIds) },
     });
   };
   /** Analyze from one position (a step of a line). */
