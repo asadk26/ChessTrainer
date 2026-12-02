@@ -11,9 +11,17 @@ export function EvalStrip({ whiteCp, userColor }: { whiteCp?: number; userColor:
   const mine = whiteCp === undefined ? undefined : userColor === 'w' ? whiteCp : -whiteCp;
   const share = mine === undefined ? 50 : Math.min(97, Math.max(3, winPercent(mine)));
   const label = mine === undefined ? '' : evalText(mine);
+  // A swing leaves a fading marker where the bar was, so its size is visible at a glance.
+  const prev = useRef<number | undefined>(undefined);
+  const [from, setFrom] = useState<{ at: number; n: number } | null>(null);
+  useEffect(() => {
+    if (mine !== undefined && prev.current !== undefined && Math.abs(prev.current - share) >= 3) setFrom((f) => ({ at: prev.current!, n: (f?.n ?? 0) + 1 }));
+    if (mine !== undefined) prev.current = share;
+  }, [share, mine]);
   return (
     <div className={`gr-eval you-${userColor}`} role="img" aria-label={mine === undefined ? 'Evaluation not shown' : `Evaluation ${label} from your side`}>
       <div className="gr-eval-fill" style={{ width: `${share}%` }} />
+      {from && <span key={from.n} className="gr-eval-ghost" style={{ left: `${from.at}%` }} aria-hidden />}
       {label && <span className={`gr-eval-num ${share >= 50 ? 'on-mine' : 'on-theirs'}`}>{label}</span>}
     </div>
   );

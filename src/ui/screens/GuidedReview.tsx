@@ -17,7 +17,8 @@ import { ActionButton, BoardZone, BottomSheet, CoachBubble, DockSheet, EvalStrip
 import { Icon } from '../components/AppShell';
 import { evalText } from '../../coach/momentContext';
 import { useFindFirst, useLineView } from '../components/ReviewSteps';
-import { useExplore, type ExploreStart } from '../components/Explore';
+import { useAnalysisBoard, type AnalyzeStart } from '../components/AnalysisBoard';
+import { analyzeStartSide, type AnalyzeSide } from '../components/analysisLogic';
 import { CoachText, HoverProvider } from '../components/CoachText';
 import { MoveStrip } from '../components/MoveStrip';
 import { categoryLabel } from '../../domain/categories';
@@ -496,26 +497,27 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
   const [doneIds, setDoneIds] = useState<Set<string>>(() => new Set(game.completedMomentIds));
   // The practice board for one decision (position before that move), or null.
   const [practicePly, setPracticePly] = useState<number | null>(exploring ? initialPly! : null);
-  // Opened from the action bar: straight into "play your own moves".
-  const [practiceTry, setPracticeTry] = useState(false);
-  // Explore: free analysis from a position, moving both sides. Sits on top of whatever was open
-  // (the practice board, a line), which comes back when Explore closes.
-  const [exploreAt, setExploreAt] = useState<(ExploreStart & { fromPractice?: boolean; practicePly?: number }) | null>(null);
-  const openExplore = (fen: string, label: string, key: string, extra: { fromPractice?: boolean; practicePly?: number } = {}) => setExploreAt({ fen, label, key: `${key}:${Date.now()}`, ...extra });
-  const practice = usePracticeBoard(game, practicePly, () => (setPracticePly(null), setPracticeTry(false)), practiceTry ? 'try' : 'overview', (fen, label) =>
-    openExplore(fen, label, `practice:${practicePly}`, { fromPractice: true }),
-  );
-  const freeBoard = useExplore({
-    start: exploreAt,
-    orientation: game.userColor,
-    you: game.userColor,
-    onClose: () => setExploreAt(null),
-    onPractice: exploreAt?.fromPractice
-      ? () => setExploreAt(null)
-      : exploreAt?.practicePly !== undefined
-        ? () => (setPracticeTry(true), setPracticePly(exploreAt.practicePly!), setExploreAt(null))
-        : undefined,
-  });
+  // Analyze: free analysis from a position, moving both sides. Sits on top of whatever was open
+  // (the practice board, a line), which comes back when it closes.
+  const [analyzeAt, setAnalyzeAt] = useState<AnalyzeStart | null>(null);
+  /** Analyze around game move `p`: before and after it, starting on `initial`. */
+  const analyzeMove = (p: number, initial: AnalyzeSide, key: string) => {
+    const mv = game.plies[p - 1];
+    if (!mv) {
+      const first = game.plies[0];
+      return setAnalyzeAt({ key: `${key}:${Date.now()}`, initial: 'after', after: { fen: first.fenBefore, label: 'at the start', spoiler: hiddenPlies.has(1) } });
+    }
+    setAnalyzeAt({
+      key: `${key}:${Date.now()}`,
+      initial,
+      before: { fen: mv.fenBefore, label: `before ${moveLabel(mv)}`, spoiler: hiddenPlies.has(p) },
+      after: { fen: mv.fenAfter, label: `after ${moveLabel(mv)}`, spoiler: hiddenPlies.has(p + 1) },
+    });
+  };
+  /** Analyze from one position (a step of a line). */
+  const analyzePosition = (fen: string, label: string, key: string) => setAnalyzeAt({ key: `${key}:${Date.now()}`, initial: 'after', after: { fen, label } });
+  const practice = usePracticeBoard(game, practicePly, () => setPracticePly(null), (fen, label) => analyzePosition(fen, label, `practice:${practicePly}`));
+  const analysis = useAnalysisBoard({ start: analyzeAt, orientation: game.userColor, you: game.userColor, onClose: () => setAnalyzeAt(null) });
   const topRef = useRef<HTMLDivElement>(null);
 
   const finish = (m: TeachingMoment, completed: boolean) => {
@@ -528,14 +530,14 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
     active,
     () => active && finish(active, true),
     () => active && finish(active, false),
-    (p) => (setPracticeTry(false), setPracticePly(p)),
+    (p) => setPracticePly(p),
   );
   const lesson = useLessonRunner(
     game,
     active,
     () => active && finish(active, true),
     () => active && finish(active, false),
-    (p) => (setPracticeTry(false), setPracticePly(p)),
+    (p) => setPracticePly(p),
   );
   const seenBefore = useSeenBefore(game, active);
   // Only lessons stop the play-through; notes are shown in passing.
@@ -548,11 +550,11 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
   // "Find it first": before each of your mistakes/blunders that isn't already a lesson, one try at a better move.
   const [attempted, setAttempted] = useState<Set<number>>(() => new Set());
   const findFirst = useFindFirst(game, (p) => (setAttempted((s) => new Set(s).add(p)), setPly(p)));
-  const lineView = useLineView(game, (fen, label) => openExplore(fen, label, 'line'));
+  const lineView = useLineView(game, (fen, label) => analyzePosition(fen, label, 'line'));
   const findsFirst = (n: number) =>
     game.plies[n - 1]?.color === game.userColor && (classes[n] === 'mistake' || classes[n] === 'blunder') && !attempted.has(n) && !(momentAt.get(n) && momentAt.get(n)!.tier !== 'note'); // lessons have their own flow
   const next = () => {
-    if (freeBoard.active) return freeBoard.redo();
+    if (analysis.active) return analysis.redo();
     if (active || findFirst.active) return;
     if (lineView.active) return void lineView.next();
     const n = ply + 1;
@@ -562,22 +564,22 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
     else setPly((p) => Math.min(game.plies.length, p + 1));
   };
   const prev = () => {
-    if (freeBoard.active) return freeBoard.undo();
+    if (analysis.active) return analysis.undo();
     if (lineView.active) return void lineView.prev();
     if (findFirst.active) return findFirst.cancel();
     if (active) setActive(undefined);
     else setPly((p) => Math.max(0, p - 1));
   };
-  const jump = (p: number) => (setExploreAt(null), setPracticePly(null), setActive(undefined), findFirst.cancel(), lineView.close(), setPly(p));
+  const jump = (p: number) => (setAnalyzeAt(null), setPracticePly(null), setActive(undefined), findFirst.cancel(), lineView.close(), setPly(p));
 
   const stateKey = lesson?.stateKey ?? runner?.stateKey ?? findFirst.panels?.stateKey ?? lineView.panels?.stateKey ?? `browse:${ply}`;
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (freeBoard.active) {
-        if (e.key === 'Escape') setExploreAt(null);
-        if (e.key === 'ArrowLeft') freeBoard.undo();
-        if (e.key === 'ArrowRight') freeBoard.redo();
+      if (analysis.active) {
+        if (e.key === 'Escape') setAnalyzeAt(null);
+        if (e.key === 'ArrowLeft') analysis.undo();
+        if (e.key === 'ArrowRight') analysis.redo();
         return;
       }
       if (practicePly !== null) {
@@ -670,7 +672,7 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
           {luckyHere && (
             <div className="ply-note lucky-note">
               <CoachText text={luckyHere.text} />{' '}
-              <button className="btn ghost small" onClick={() => (setSheet(null), openExplore(current!.fenAfter, `after ${moveLabel(current!)}`, `lucky:${ply}`))}>
+              <button className="btn ghost small" onClick={() => (setSheet(null), analyzeMove(ply, 'after', `lucky:${ply}`))}>
                 Explore it
               </button>
             </div>
@@ -706,8 +708,8 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
             }
           />
           {noteHere.kind === 'mistake' && (
-            <button className="btn ghost small" onClick={() => (setPracticeTry(false), setPracticePly(noteHere.betterPly))}>
-              Explore
+            <button className="btn ghost small" onClick={() => (setSheet(null), analyzeMove(noteHere.betterPly, 'before', `note:${noteHere.betterPly}`))}>
+              Analyze
             </button>
           )}
           {noteHere.kind === 'mistake' && <AiExplain game={game} ply={noteHere.betterPly} bestSan={noteCmp?.bestSan} compact />}
@@ -729,9 +731,9 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
     </p>
   ) : null;
 
-  const focused = freeBoard.panels ?? practice ?? lesson ?? runner ?? findFirst.panels ?? lineView.panels;
+  const focused = analysis.panels ?? practice ?? lesson ?? runner ?? findFirst.panels ?? lineView.panels;
   const panels: Panels = focused ?? { board: browseBoard, prompt: browsePrompt, banner: null, details: browseDetails, stateKey };
-  const steps = !freeBoard.active && !practice && !lesson && !runner && !findFirst.panels && lineView.active ? lineView.info : undefined;
+  const steps = !analysis.active && !practice && !lesson && !runner && !findFirst.panels && lineView.active ? lineView.info : undefined;
   const mode: 'browse' | 'focus' | 'steps' = !focused ? 'browse' : steps ? 'steps' : 'focus';
   const marks = Object.fromEntries(
     moments.map((x) => [x.ply, doneIds.has(x.id) ? ('done' as const) : x.kind === 'good_idea' ? ('good' as const) : x.tier === 'note' ? ('note' as const) : ('bad' as const)]),
@@ -772,7 +774,7 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
                     : '';
   const viewPly = active ? active.ply - 1 : steps ? ply : ply;
   // Stepping through a line: the bar follows the line's positions (until the engine answers, the game's).
-  const evalHere = freeBoard.active ? freeBoard.whiteCp : practice ? undefined : steps?.whiteCp ?? whites[viewPly];
+  const evalHere = analysis.active ? analysis.whiteCp : practice ? undefined : steps?.whiteCp ?? whites[viewPly];
   const yourView = (w: number) => (game.userColor === 'w' ? w : -w);
   const browseHead =
     ply === 0 ? (
@@ -795,8 +797,6 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
   useEffect(() => {
     if (atEnd && mode === 'browse' && !game.reviewedAt) void markReviewed(game.id).then(() => refreshGames());
   }, [atEnd, mode, game.id, game.reviewedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Try your own moves: instead of your move here, or — after your opponent's move — as your reply.
-  const tryPly = ply > 0 && current?.color === game.userColor ? ply : game.plies[ply]?.color === game.userColor ? ply + 1 : undefined;
   const nextLabel = atEnd ? 'Drills' : upcoming && !doneIds.has(upcoming.id) ? 'Next: stop & think' : 'Next';
   const actionBar = (
     <div className="gr-actions">
@@ -804,11 +804,9 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
       {(cls === 'mistake' || cls === 'blunder') && canRefute && <ActionButton icon={<Icon name="showme" />} label="Show me" onClick={() => lineView.open(ply, 'refutation')} />}
       <ActionButton
         icon={<Icon name="explore" />}
-        label="Explore"
-        onClick={() => openExplore(current ? current.fenAfter : game.plies[0].fenBefore, current ? `after ${moveLabel(current)}` : 'at the start', `browse:${ply}`, { practicePly: tryPly })}
+        label="Analyze"
+        onClick={() => analyzeMove(ply, analyzeStartSide(current?.color === game.userColor, cls), `browse:${ply}`)}
       />
-      <ActionButton icon={<Icon name="try" />} label="Try moves" disabled={tryPly === undefined} onClick={() => (setPracticeTry(true), setPracticePly(tryPly!))} />
-      {evalAt && !evalAt.isBest && evalAt.bestSan && <ActionButton icon={<Icon name="best" />} label="Best" onClick={() => lineView.open(ply, 'better')} />}
       <button className="btn primary gr-next" onClick={atEnd ? () => navigate(`/game/${game.id}/drills`) : next}>
         {nextLabel} ›
       </button>
@@ -884,7 +882,7 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
 
   return (
     <HoverProvider>
-      <div className={`gr mode-${mode}${freeBoard.active ? ' exploring' : ''}`} ref={topRef}>
+      <div className={`gr mode-${mode}${analysis.active ? ' exploring' : ''}`} ref={topRef}>
         <EvalStrip whiteCp={evalHere} userColor={game.userColor} />
         {mode === 'browse' ? (
           <CoachBubble head={browseHead} onMore={() => setSheet('more')} extra={moreExtra}>
@@ -904,7 +902,7 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
             <CoachText text={steps!.caption} className={steps!.materialChange ? 'step-material' : undefined} />
           </CoachBubble>
         ) : (
-          <CoachBubble tall onMore={freeBoard.active ? undefined : () => setSheet('more')}>
+          <CoachBubble tall onMore={analysis.active ? undefined : () => setSheet('more')}>
             {panels.prompt}
           </CoachBubble>
         )}
