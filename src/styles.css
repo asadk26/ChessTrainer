@@ -1045,9 +1045,30 @@ body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { mar
 .analyze-dock .explore-line { min-height: 2rem; padding-top: 0.15rem; padding-bottom: 0.15rem; }
 
 /* ---- Insights ---- */
-.insights-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin: 0 0 0.8rem; }
-.insights-filters .chips { margin: 0; flex-wrap: nowrap; gap: 4px; }
-.insights-filters .chip { padding: 0.25rem 0.6rem; }
+.insights-filters { margin: -0.3rem 0 0.9rem; padding-top: 4px; }
+.filter-controls { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 600px) { .filter-controls { grid-template-columns: 1fr auto; align-items: center; } }
+.segmented { display: flex; padding: 3px; gap: 3px; background: var(--track); border: 1px solid var(--line); border-radius: 12px; }
+.segmented button { flex: 1; min-width: 0; font: inherit; font-size: 0.9rem; font-weight: 550; padding: 0.42rem 0.4rem; border: 0; border-radius: 9px; background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.segmented button.on { background: var(--card); color: var(--accent); font-weight: 700; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 1px var(--accent); }
+.segmented.compact { flex: none; }
+.segmented.compact button { flex: none; font-size: 0.82rem; padding: 0.26rem 0.75rem; }
+.filter-pill { justify-self: start; display: inline-flex; align-items: center; gap: 0.3rem; font: inherit; font-size: 0.88rem; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0.42rem 0.85rem; cursor: pointer; white-space: nowrap; max-width: 100%; }
+.filter-pill b { font-weight: 650; }
+.filter-pill.on { border-color: var(--accent); }
+.filter-pill.on b { color: var(--accent); }
+.filter-pill .caret { color: var(--muted); font-size: 0.8em; margin-left: 0.1rem; }
+.filter-summary { margin: 8px 0 0; }
+.opp-options { display: grid; gap: 8px; padding-bottom: 0.4rem; }
+.opp-option { display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; }
+.opp-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.opp-option input[type='radio'] { width: 1.1rem; height: 1.1rem; margin: 0; flex: none; accent-color: var(--accent); }
+.opp-option .opp-text { flex: 1; min-width: 0; display: grid; gap: 0.1rem; }
+.opp-radio { display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 0; cursor: pointer; }
+.stepper { display: inline-flex; align-items: center; flex: none; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; }
+.stepper button { font: inherit; font-size: 1.1rem; width: 2.4rem; height: 2.3rem; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.stepper button:active { background: var(--surface-2); }
+.stepper output { min-width: 3.2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .card-head h3 { margin: 0; }
 .card-head .small-seg { margin: 0; flex-wrap: nowrap; }
@@ -1070,3 +1091,7 @@ body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { mar
 .insights-empty p { margin: 0; }
 .insights-screen .gr-sheet { left: 0; right: 0; max-width: 720px; margin: 0 auto; }
 .opening-detail .rt-label, .clock-card .rt-label { white-space: normal; }
+.rt-label-tagged { display: flex; align-items: center; min-width: 0; }
+.rt-label-tagged .rt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rt-label-tagged .few-tag { flex: none; }
+.opening-detail .rt-label-tagged { display: block; }

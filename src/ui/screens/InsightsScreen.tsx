@@ -9,6 +9,11 @@ import { PATTERN_RULE, PATTERN_RULE_MISSED } from '../../analysis/patterns';
 import {
   MIN_GAMES,
   PERIODS,
+  THRESHOLD_STEP,
+  clampThreshold,
+  filterSummary,
+  matchesOpponents,
+  opponentsLabel,
   filterInsights,
   openingDetail,
   openingGroups,
@@ -17,6 +22,7 @@ import {
   scoreOf,
   type InsightFilter,
   type OpeningSide,
+  type Opponents,
   type Period,
 } from '../../analysis/insights';
 import { phaseStats, type Phase, type PhaseStats } from '../../analysis/phases';
@@ -26,16 +32,20 @@ import { ScreenHeader } from '../components/AppShell';
 import { BottomSheet } from '../components/ReviewShell';
 
 const TREND: Record<string, string> = { improving: '↘ improving', worsening: '↗ more often', stable: '→ stable', new: 'new', insufficient: '' };
-const PERIOD_LABEL: Record<Period, string> = { '7d': '7d', '30d': '30d', '90d': '90d', all: 'All' };
+const PERIOD_LABEL: Record<Period, string> = { '7d': '7D', '30d': '30D', '90d': '90D', all: 'All' };
 const PERIOD_TEXT: Record<Period, string> = { '7d': 'in the last 7 days', '30d': 'in the last 30 days', '90d': 'in the last 90 days', all: 'so far' };
 const PREF = 'chesscoach:insights:filter';
+const OPPONENTS_ALL: Opponents[] = ['all', 'higher', 'above'];
+/** " against higher-rated opponents" / " against opponents rated above 1150" / "". */
+const opponentsText = (f: InsightFilter) =>
+  f.opponents === 'higher' ? ' against higher-rated opponents' : f.opponents === 'above' ? ` against opponents rated above ${f.threshold}` : '';
 
 function readFilter(): InsightFilter {
   try {
     const v = JSON.parse(localStorage.getItem(PREF) ?? '{}');
-    return { period: PERIODS.includes(v.period) ? v.period : 'all', opponents: v.opponents === 'higher' ? 'higher' : 'all' };
+    return { period: PERIODS.includes(v.period) ? v.period : 'all', opponents: OPPONENTS_ALL.includes(v.opponents) ? v.opponents : 'all', threshold: clampThreshold(v.threshold) };
   } catch {
-    return { period: 'all', opponents: 'all' };
+    return { period: 'all', opponents: 'all', threshold: clampThreshold(undefined) };
   }
 }
 function saveFilter(f: InsightFilter) {
@@ -70,17 +80,17 @@ export function InsightsScreen() {
   return (
     <div className="narrow insights-screen">
       <ScreenHeader title="Insights" />
-      <Filters filter={filter} onChange={setFilter} />
+      <Filters filter={filter} onChange={setFilter} games={games} now={now} count={cur.length} />
       {cur.length < MIN_GAMES ? (
         <section className="card insights-empty">
           <p>
             Only {cur.length} game{cur.length === 1 ? '' : 's'}
-            {filter.opponents === 'higher' ? ' against higher-rated opponents' : ''} {PERIOD_TEXT[filter.period]}.{' '}
+            {opponentsText(filter)} {PERIOD_TEXT[filter.period]}.{' '}
             {next ? (
               <button className="link" onClick={() => setFilter({ ...filter, period: next })}>
                 Try {PERIOD_LABEL[next]}.
               </button>
-            ) : filter.opponents === 'higher' ? (
+            ) : filter.opponents !== 'all' ? (
               <button className="link" onClick={() => setFilter({ ...filter, opponents: 'all' })}>
                 Try all opponents.
               </button>
@@ -113,24 +123,85 @@ export function InsightsScreen() {
 
 // ------------------------------------------------------------ filters
 
-function Filters({ filter, onChange }: { filter: InsightFilter; onChange: (f: InsightFilter) => void }) {
+function Filters({ filter, onChange, games, now, count }: { filter: InsightFilter; onChange: (f: InsightFilter) => void; games: StoredGame[]; now: number; count: number }) {
+  const [sheet, setSheet] = useState(false);
+  const summary = filterSummary(filter, count);
   return (
-    <div className="insights-filters" role="group" aria-label="Filter insights">
-      <div className="chips" role="group" aria-label="Period">
-        {PERIODS.map((p) => (
-          <button key={p} className={`chip ${filter.period === p ? 'on' : ''}`} aria-pressed={filter.period === p} onClick={() => onChange({ ...filter, period: p })}>
-            {PERIOD_LABEL[p]}
+    <>
+      <div className="insights-filters">
+        <div className="filter-controls">
+          <div className="segmented" role="group" aria-label="Period">
+            {PERIODS.map((p) => (
+              <button key={p} className={filter.period === p ? 'on' : ''} aria-pressed={filter.period === p} onClick={() => onChange({ ...filter, period: p })}>
+                {PERIOD_LABEL[p]}
+              </button>
+            ))}
+          </div>
+          <button className={`filter-pill ${filter.opponents !== 'all' ? 'on' : ''}`} aria-haspopup="dialog" onClick={() => setSheet(true)}>
+            Opponents: <b>{opponentsLabel(filter)}</b>
+            <span className="caret" aria-hidden>
+              ▾
+            </span>
           </button>
-        ))}
+        </div>
+        {summary && <p className="filter-summary muted small">{summary}</p>}
       </div>
-      <div className="chips" role="group" aria-label="Opponents">
-        {(['all', 'higher'] as const).map((o) => (
-          <button key={o} className={`chip ${filter.opponents === o ? 'on' : ''}`} aria-pressed={filter.opponents === o} onClick={() => onChange({ ...filter, opponents: o })}>
-            {o === 'all' ? 'All' : 'Higher-rated'}
-          </button>
-        ))}
+      <OpponentsSheet open={sheet} onClose={() => setSheet(false)} filter={filter} onChange={onChange} games={games} now={now} />
+    </>
+  );
+}
+
+function OpponentsSheet({ open, onClose, filter, onChange, games, now }: { open: boolean; onClose: () => void; filter: InsightFilter; onChange: (f: InsightFilter) => void; games: StoredGame[]; now: number }) {
+  const threshold = filter.threshold ?? clampThreshold(undefined);
+  // How many games each choice leaves in the current period.
+  const inPeriod = useMemo(() => (open ? filterInsights(games, { period: filter.period, opponents: 'all' }, now) : []), [open, games, filter.period, now]);
+  const count = (o: Opponents, t = threshold) => inPeriod.filter((g) => matchesOpponents(g, { opponents: o, threshold: t })).length;
+  const pick = (o: Opponents) => {
+    onChange({ ...filter, opponents: o });
+    if (o !== 'above') onClose();
+  };
+  const step = (d: number) => onChange({ ...filter, opponents: 'above', threshold: clampThreshold(threshold + d) });
+  const n = (k: number) => `${k} game${k === 1 ? '' : 's'}`;
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Opponents">
+      <div className="opp-options" role="radiogroup" aria-label="Opponents">
+        <label className={`opp-option ${filter.opponents === 'all' ? 'on' : ''}`}>
+          <input type="radio" name="opponents" checked={filter.opponents === 'all'} onChange={() => pick('all')} />
+          <span className="opp-text">All opponents</span>
+          <span className="muted small">{n(count('all'))}</span>
+        </label>
+        <label className={`opp-option ${filter.opponents === 'higher' ? 'on' : ''}`}>
+          <input type="radio" name="opponents" checked={filter.opponents === 'higher'} onChange={() => pick('higher')} />
+          <span className="opp-text">
+            Higher-rated than me
+            <span className="muted small">rated above you in that game</span>
+          </span>
+          <span className="muted small">{n(count('higher'))}</span>
+        </label>
+        <div className={`opp-option ${filter.opponents === 'above' ? 'on' : ''}`}>
+          <label className="opp-radio">
+            <input type="radio" name="opponents" checked={filter.opponents === 'above'} onChange={() => pick('above')} />
+            <span className="opp-text">
+              Rated above
+              <span className="muted small">{n(count('above'))}</span>
+            </span>
+          </label>
+          <div className="stepper" role="group" aria-label="Rating threshold">
+            <button aria-label={`Lower by ${THRESHOLD_STEP}`} onClick={() => step(-THRESHOLD_STEP)}>
+              −
+            </button>
+            <output aria-live="polite">{threshold}</output>
+            <button aria-label={`Raise by ${THRESHOLD_STEP}`} onClick={() => step(THRESHOLD_STEP)}>
+              +
+            </button>
+          </div>
+        </div>
+        <p className="muted small">Games without the opponent&apos;s rating are left out of the rating filters.</p>
+        <button className="btn primary" onClick={onClose}>
+          Done
+        </button>
       </div>
-    </div>
+    </BottomSheet>
   );
 }
 
@@ -200,8 +271,8 @@ function ResultTable({ rows, onSelect, fadeSmall = false }: { rows: ResultRow[];
         const body = (
           <>
             <div className="rt-head">
-              <span className="rt-label">
-                {r.label}
+              <span className="rt-label rt-label-tagged">
+                <span className="rt-name">{r.label}</span>
                 {few && <span className="few-tag">few games</span>}
               </span>
               <span className="muted small rt-nums">
@@ -249,9 +320,9 @@ function OpeningsCard({ games }: { games: StoredGame[] }) {
     <section className="card results-card">
       <div className="card-head">
         <h3>By opening</h3>
-        <div className="seg small-seg" role="group" aria-label="Whose opening">
+        <div className="segmented compact" role="group" aria-label="Whose opening">
           {(['mine', 'theirs'] as const).map((s) => (
-            <button key={s} className={`seg-btn ${side === s ? 'on' : ''}`} aria-pressed={side === s} onClick={() => (setSide(s), setOpen(new Set()))}>
+            <button key={s} className={side === s ? 'on' : ''} aria-pressed={side === s} onClick={() => (setSide(s), setOpen(new Set()))}>
               {s === 'mine' ? 'Mine' : 'Theirs'}
             </button>
           ))}

@@ -10,10 +10,22 @@ import { evalAfterOpening, phaseStats, type PhaseStats } from './phases';
 export type Period = '7d' | '30d' | '90d' | 'all';
 export const PERIODS: Period[] = ['7d', '30d', '90d', 'all'];
 export const PERIOD_DAYS: Record<Exclude<Period, 'all'>, number> = { '7d': 7, '30d': 30, '90d': 90 };
-export type Opponents = 'all' | 'higher';
+export type Opponents = 'all' | 'higher' | 'above';
+export const OPPONENTS: Opponents[] = ['all', 'higher', 'above'];
 export interface InsightFilter {
   period: Period;
   opponents: Opponents;
+  /** For 'above': the opponent's rating in that game must be higher than this. */
+  threshold?: number;
+}
+export const DEFAULT_THRESHOLD = 1150;
+export const THRESHOLD_STEP = 25;
+export const THRESHOLD_MIN = 100;
+export const THRESHOLD_MAX = 3000;
+/** A threshold from storage or a stepper, snapped to the step and kept in range. */
+export function clampThreshold(n: unknown): number {
+  const v = typeof n === 'number' && Number.isFinite(n) ? n : DEFAULT_THRESHOLD;
+  return Math.min(THRESHOLD_MAX, Math.max(THRESHOLD_MIN, Math.round(v / THRESHOLD_STEP) * THRESHOLD_STEP));
 }
 /** Below this many games, percentages (and changes) mean little. */
 export const MIN_GAMES = 5;
@@ -28,6 +40,38 @@ export function higherRated(g: Pick<StoredGame, 'headers' | 'userColor'>): boole
   return me !== undefined && them !== undefined && them > me;
 }
 
+/** The opponent was rated above `threshold` in that game (games without the rating are left out). */
+export function ratedAbove(g: Pick<StoredGame, 'headers' | 'userColor'>, threshold: number): boolean {
+  const them = opponentRating(g);
+  return them !== undefined && them > threshold;
+}
+
+/** Whether a game passes the opponents filter. */
+export function matchesOpponents(g: Pick<StoredGame, 'headers' | 'userColor'>, f: Pick<InsightFilter, 'opponents' | 'threshold'>): boolean {
+  if (f.opponents === 'higher') return higherRated(g);
+  if (f.opponents === 'above') return ratedAbove(g, f.threshold ?? DEFAULT_THRESHOLD);
+  return true;
+}
+
+/** "Opponents: All" / "Opponents: Higher-rated" / "Opponents: 1150+". */
+export function opponentsLabel(f: Pick<InsightFilter, 'opponents' | 'threshold'>): string {
+  if (f.opponents === 'higher') return 'Higher-rated';
+  if (f.opponents === 'above') return `${f.threshold ?? DEFAULT_THRESHOLD}+`;
+  return 'All';
+}
+
+const PERIOD_SUMMARY: Record<Period, string> = { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', all: 'All time' };
+/** "Last 30 days · vs 1150+ · 42 games" when a filter is on; undefined with the defaults. */
+export function filterSummary(f: InsightFilter, games: number): string | undefined {
+  if (f.period === 'all' && f.opponents === 'all') return undefined;
+  const parts: string[] = [];
+  if (f.period !== 'all') parts.push(PERIOD_SUMMARY[f.period]);
+  if (f.opponents === 'higher') parts.push('vs higher-rated');
+  if (f.opponents === 'above') parts.push(`vs ${f.threshold ?? DEFAULT_THRESHOLD}+`);
+  parts.push(`${games} game${games === 1 ? '' : 's'}`);
+  return parts.join(' · ');
+}
+
 const periodWindow = (period: Period, now: number, back: number) => {
   if (period === 'all') return undefined;
   const len = PERIOD_DAYS[period] * DAY;
@@ -38,7 +82,7 @@ function select(games: StoredGame[], f: InsightFilter, now: number, back: number
   const w = periodWindow(f.period, now, back);
   return games.filter((g) => {
     if (!isRealGame(g)) return false;
-    if (f.opponents === 'higher' && !higherRated(g)) return false;
+    if (!matchesOpponents(g, f)) return false;
     if (!w) return true;
     const t = gamePlayedAt(g);
     return t > w.from && t <= w.to;

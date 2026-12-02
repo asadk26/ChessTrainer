@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { storedFromPgn } from './helpers';
 import type { MoveEval, StoredGame } from '../src/domain/types';
-import { filterInsights, higherRated, MIN_GAMES, openingDetail, openingGroups, periodDelta, previousPeriod, scoreOf, variationLabel } from '../src/analysis/insights';
+import { filterInsights, higherRated, MIN_GAMES, openingDetail, openingGroups, periodDelta, previousPeriod, scoreOf, variationLabel, ratedAbove, matchesOpponents, clampThreshold, opponentsLabel, filterSummary, DEFAULT_THRESHOLD } from '../src/analysis/insights';
 import { decidedIn, evalAfterOpening, phaseBounds, phaseOf, phaseStats } from '../src/analysis/phases';
 import { clockStats, mmss } from '../src/analysis/clock';
 import { filterGames, myOpenings } from '../src/analysis/gameList';
@@ -21,8 +21,8 @@ interface Opts {
   black?: string;
   result?: string;
   daysAgo?: number;
-  whiteElo?: number;
-  blackElo?: number;
+  whiteElo?: number | null;
+  blackElo?: number | null;
   moves?: string;
   termination?: string;
   extra?: string;
@@ -39,8 +39,8 @@ function game(o: Opts = {}): StoredGame {
     `[Result "${o.result ?? '1-0'}"]`,
     `[UTCDate "${d}"]`,
     `[UTCTime "12:00:00"]`,
-    `[WhiteElo "${o.whiteElo ?? 1000}"]`,
-    `[BlackElo "${o.blackElo ?? 1000}"]`,
+    o.whiteElo === null ? '' : `[WhiteElo "${o.whiteElo ?? 1000}"]`,
+    o.blackElo === null ? '' : `[BlackElo "${o.blackElo ?? 1000}"]`,
     o.termination ? `[Termination "${o.termination}"]` : '',
     o.extra ?? '',
     '',
@@ -89,6 +89,32 @@ describe('period and opponent filters', () => {
     const level = game({ whiteElo: 1000, blackElo: 1000 });
     expect([asWhiteUp, asBlackUp, asBlackDown, level].map(higherRated)).toEqual([true, true, false, false]);
     expect(filterInsights([asWhiteUp, asBlackUp, asBlackDown, level], { period: 'all', opponents: 'higher' }, NOW)).toEqual([asWhiteUp, asBlackUp]);
+  });
+  it('"Rated above" uses the opponent\'s rating in that game, strictly above the threshold', () => {
+    const at = game({ blackElo: 1150 }); // you White: opponent exactly at the threshold
+    const above = game({ blackElo: 1151 });
+    const asBlack = game({ white: 'y', black: ME, whiteElo: 1175, blackElo: 900 }); // opponent is White
+    const myRatingHigh = game({ whiteElo: 1400, blackElo: 1100 }); // only the opponent's rating counts
+    const noOpp = game({ blackElo: null });
+    const noMine = game({ whiteElo: null, blackElo: 1300 }); // your rating missing doesn't matter here
+    expect([at, above, asBlack, myRatingHigh, noOpp, noMine].map((g) => ratedAbove(g, 1150))).toEqual([false, true, true, false, false, true]);
+    const f = { period: 'all' as const, opponents: 'above' as const, threshold: 1150 };
+    expect(filterInsights([at, above, asBlack, myRatingHigh, noOpp, noMine], f, NOW)).toEqual([above, asBlack, noMine]);
+    expect(ratedAbove(above, 1175)).toBe(false);
+    // Missing ratings are left out of Higher-rated too.
+    expect(matchesOpponents(noMine, { opponents: 'higher' })).toBe(false);
+    expect(matchesOpponents(noOpp, { opponents: 'all' })).toBe(true);
+    // No threshold stored: the default.
+    expect(matchesOpponents(game({ blackElo: DEFAULT_THRESHOLD + 1 }), { opponents: 'above' })).toBe(true);
+  });
+  it('thresholds snap to steps of 25 and stay in range; labels and the summary line', () => {
+    expect([clampThreshold(1150), clampThreshold(1162), clampThreshold(1163), clampThreshold(-5), clampThreshold(9999), clampThreshold('x'), clampThreshold(undefined)]).toEqual([1150, 1150, 1175, 100, 3000, 1150, 1150]);
+    expect(opponentsLabel({ opponents: 'all' })).toBe('All');
+    expect(opponentsLabel({ opponents: 'higher' })).toBe('Higher-rated');
+    expect(opponentsLabel({ opponents: 'above', threshold: 1200 })).toBe('1200+');
+    expect(filterSummary({ period: 'all', opponents: 'all' }, 190)).toBeUndefined();
+    expect(filterSummary({ period: '30d', opponents: 'above', threshold: 1150 }, 42)).toBe('Last 30 days · vs 1150+ · 42 games');
+    expect(filterSummary({ period: 'all', opponents: 'higher' }, 1)).toBe('vs higher-rated · 1 game');
   });
 });
 
