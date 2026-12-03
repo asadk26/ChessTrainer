@@ -3,6 +3,7 @@ import { GameHeader } from '../components/GameHeader';
 import type { ReportItem, StoredGame } from '../../domain/types';
 import { enrichWithLlm, explainLessons, recoach, runAnalysis } from '../actions';
 import { navigate, useApp } from '../store';
+import { loadRun, nextInRun, runAt } from '../reviewRun';
 import { GuidedReview } from './GuidedReview';
 import { DrillList } from './DrillsScreen';
 import { CoachText, HoverProvider } from '../components/CoachText';
@@ -255,7 +256,31 @@ function Summary({ game }: { game: StoredGame }) {
 }
 
 /** Copy this game's PGN in one tap. */
-export function GameScreen({ id, tab, ply, explore, already }: { id: string; tab: 'summary' | 'review' | 'drills' | 'ai'; ply?: number; explore?: boolean; already?: boolean }) {
+/** "Review these in a row": where you are in the run, Next position, and back to the list. */
+function RunBar({ index, gameId }: { index: number; gameId: string }) {
+  const run = loadRun();
+  const item = runAt(run, index, gameId);
+  if (!run || !item) return null;
+  const next = nextInRun(run, index);
+  return (
+    <div className="run-bar" role="navigation" aria-label="Review these in a row">
+      <button className="link small" onClick={() => navigate(run.back)}>
+        ‹ List
+      </button>
+      <span className="run-where">
+        <b>
+          {index + 1} of {run.items.length}
+        </b>{' '}
+        <span className="muted">· {item.label}</span>
+      </span>
+      <button className="btn small primary" onClick={() => navigate(next.href)}>
+        {next.done ? 'Done' : 'Next position'} ›
+      </button>
+    </div>
+  );
+}
+
+export function GameScreen({ id, tab, ply, explore, already, run }: { id: string; tab: 'summary' | 'review' | 'drills' | 'ai'; ply?: number; explore?: boolean; already?: boolean; run?: string }) {
   const { games, refresh, llm } = useApp();
   const game = games.find((g) => g.id === id);
   const { progress, error, llmState, enrich } = useAnalysis(game);
@@ -314,6 +339,7 @@ export function GameScreen({ id, tab, ply, explore, already }: { id: string; tab
       {already && <div className="feedback neutral">You'd already imported this game, so here's the existing one (no duplicate added).</div>}
       {tab === 'summary' && <Summary game={game} />}
       {tab === 'ai' && <BetaCoach game={game} />}
+      {tab === 'review' && run !== undefined && <RunBar index={Number(run)} gameId={game.id} />}
       {tab === 'review' && <GuidedReview key={game.id + (ply ?? '') + (explore ? 'x' : '')} game={game} initialPly={ply} explore={explore} />}
       {tab === 'drills' && (
         <HoverProvider>

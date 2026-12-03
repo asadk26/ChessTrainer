@@ -100,6 +100,9 @@ export function periodDelta(current: number | undefined, previous: number | unde
   return current - previous;
 }
 
+/** Whether a change is good or bad news: up is good for a score, down is good for a count of mistakes. */
+export const deltaTone = (value: number, higherIsBetter = true): 'good' | 'bad' => ((higherIsBetter ? value > 0 : value < 0) ? 'good' : 'bad');
+
 /** Overall score (0–100) of a set of games, or undefined without any result. */
 export const scoreOf = (games: StoredGame[]) => resultsBy(games, () => ({ key: 'all', label: 'All' }))[0];
 
@@ -150,8 +153,9 @@ export function variationLabel(full: string, opening: string): string {
   return i > 0 && norm(full.slice(0, i)) === norm(opening) ? full.slice(i + 2) : full;
 }
 
-export function openingDetail(games: StoredGame[], side: OpeningSide, color: Color, name: string): OpeningDetail {
-  const matched = games.filter((g) => g.userColor === color && myOpenings(g)[side] === name);
+/** One opening's games (as one colour), or only one variation of it (its fuller name). */
+export function openingDetail(games: StoredGame[], side: OpeningSide, color: Color, name: string, variation?: string): OpeningDetail {
+  const matched = games.filter((g) => g.userColor === color && myOpenings(g)[side] === name && (variation === undefined || gameOpening(g).name === variation));
   const evals = matched.filter((g) => g.status === 'analyzed').map(evalAfterOpening).filter((x): x is number => x !== undefined);
   return {
     games: matched,

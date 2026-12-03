@@ -1095,3 +1095,36 @@ body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { mar
 .rt-label-tagged .rt-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rt-label-tagged .few-tag { flex: none; }
 .opening-detail .rt-label-tagged { display: block; }
+/* "Review these in a row" */
+.run-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.5rem; margin-bottom: 0.35rem; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 0.85rem; }
+.game-page.tab-review > .run-bar { flex: none; }
+.run-bar .run-where { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-bar .btn.small { padding: 0.3rem 0.6rem; font-size: 0.82rem; white-space: nowrap; }
+/* Insights: how losses happened, recurring mistakes, position lists */
+.mistake-section { display: grid; gap: 0.35rem; margin-top: 0.4rem; }
+.mistake-section.few > :not(.section-head), .recurring-card.few .rec-list { opacity: 0.6; }
+.section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.section-head h4 { margin: 0.5rem 0 0; }
+.card-head .muted.small { text-align: right; }
+.bucket-list, .rec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bucket-row { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 0.6rem; font: inherit; font-size: 0.92rem; color: var(--ink); text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.5rem 0.7rem; cursor: pointer; }
+.bucket-row[aria-expanded='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.bucket-row:disabled { cursor: default; color: var(--muted); }
+.rec-row { display: grid; gap: 0.15rem; width: 100%; font: inherit; color: var(--ink); text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 0.55rem 0 0.35rem; cursor: pointer; }
+.rec-list li:first-child .rec-row { border-top: 0; padding-top: 0.2rem; }
+.rec-row[aria-expanded='true'] .rec-label { color: var(--accent); }
+.rec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; }
+.rec-label { min-width: 0; font-size: 0.93rem; font-weight: 600; }
+.rec-label .muted { font-weight: 450; }
+.rec-count { flex: none; white-space: nowrap; }
+.rec-rule { margin: 0; color: var(--ink-soft, var(--ink)); }
+.rec-where { margin: 0; }
+.position-list { display: grid; gap: 0.5rem; margin: 0.3rem 0 0.4rem; }
+.position-list ul { list-style: none; margin: 0; padding: 0; display: grid; }
+.position-list li { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.position-list li:first-child { border-top: 0; }
+.position-list .pl-text { flex: 1; min-width: 0; }
+.position-list .pl-top { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+.position-list .btn.small { flex: none; padding: 0.3rem 0.75rem; }
+.position-list > .btn { justify-self: start; }
+.variation-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; } .variation-head p { margin: 0; }

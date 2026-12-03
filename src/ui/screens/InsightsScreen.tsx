@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Color, StoredGame } from '../../domain/types';
 import { aggregateProfile, describeFrequency } from '../../profile/profile';
 import { gamePlayedAt, isRealGame } from '../../analysis/pipeline';
@@ -17,6 +17,7 @@ import {
   filterInsights,
   openingDetail,
   openingGroups,
+  variationLabel,
   periodDelta,
   previousPeriod,
   scoreOf,
@@ -27,7 +28,9 @@ import {
 } from '../../analysis/insights';
 import { phaseStats, type Phase, type PhaseStats } from '../../analysis/phases';
 import { CLOCK_MOVE, CLOCK_TARGET_SECONDS, clockStats, mmss } from '../../analysis/clock';
-import { navigate, useApp } from '../store';
+import { navigate, useApp, useRoute } from '../store';
+import { Delta, LossBucketsSection, RecurringCard, RecurringSection, parseSheet, type SheetTarget } from './InsightsMistakes';
+import { gameOpening, myOpenings } from '../../analysis/gameList';
 import { ScreenHeader } from '../components/AppShell';
 import { BottomSheet } from '../components/ReviewShell';
 
@@ -65,6 +68,12 @@ export function InsightsScreen() {
   const cur = useMemo(() => filterInsights(games, filter, now), [games, filter, now]);
   const prev = useMemo(() => previousPeriod(games, filter, now), [games, filter, now]);
   const analyzed = useMemo(() => cur.filter((g) => g.status === 'analyzed'), [cur]);
+  // "Back to the list" from Guided Review reopens the sheet it came from (then the link is tidied away).
+  const { query } = useRoute();
+  const [target] = useState<SheetTarget | undefined>(() => parseSheet(query.get('sheet')));
+  useEffect(() => {
+    if (target) window.history.replaceState(null, '', '#/insights');
+  }, [target]);
 
   if (!real.length)
     return (
@@ -100,8 +109,9 @@ export function InsightsScreen() {
       ) : (
         <>
           <ResultsCard games={cur} prev={prev} compare={filter.period !== 'all'} />
-          <OpeningsCard games={cur} />
+          <OpeningsCard games={cur} prev={prev} compare={filter.period !== 'all'} initial={target?.o ? target : undefined} />
           <PhaseCard games={cur} />
+          <RecurringCard games={cur} prev={prev} compare={filter.period !== 'all'} initial={!target?.o ? target?.r : undefined} />
           <ClockCard games={cur} prev={prev} compare={filter.period !== 'all'} />
           <TimeOfDayCard games={cur} />
           <AccuracyCard games={cur} />
@@ -205,18 +215,6 @@ function OpponentsSheet({ open, onClose, filter, onChange, games, now }: { open:
   );
 }
 
-/** "↑4" / "↓3" against the previous period: green when better, red when worse. */
-function Delta({ value, format = (v) => String(Math.round(Math.abs(v))), higherIsBetter = true }: { value?: number; format?: (v: number) => string; higherIsBetter?: boolean }) {
-  if (value === undefined || Math.round(value) === 0) return null;
-  const better = higherIsBetter ? value > 0 : value < 0;
-  return (
-    <span className={`delta ${better ? 'good-h' : 'bad-h'}`} title="Change against the previous period of the same length">
-      {value > 0 ? '↑' : '↓'}
-      {format(value)}
-    </span>
-  );
-}
-
 // ------------------------------------------------------------ results
 
 function ResultsCard({ games, prev, compare }: { games: StoredGame[]; prev: StoredGame[]; compare: boolean }) {
@@ -311,10 +309,12 @@ function ResultBar({ r }: { r: ResultRow }) {
 
 // ------------------------------------------------------------ openings
 
-function OpeningsCard({ games }: { games: StoredGame[] }) {
-  const [side, setSide] = useState<OpeningSide>('mine');
+type DetailKey = { side: OpeningSide; color: Color; name: string; variation?: string };
+
+function OpeningsCard({ games, prev, compare, initial }: { games: StoredGame[]; prev: StoredGame[]; compare: boolean; initial?: SheetTarget }) {
+  const [side, setSide] = useState<OpeningSide>(initial?.o?.[0] ?? 'mine');
   const [open, setOpen] = useState<Set<Color>>(new Set());
-  const [detail, setDetail] = useState<{ side: OpeningSide; color: Color; name: string } | null>(null);
+  const [detail, setDetail] = useState<DetailKey | null>(initial?.o ? { side: initial.o[0], color: initial.o[1], name: initial.o[2], variation: initial.o[3] } : null);
   const groups = useMemo(() => openingGroups(games, side), [games, side]);
   return (
     <section className="card results-card">
@@ -343,21 +343,44 @@ function OpeningsCard({ games }: { games: StoredGame[] }) {
           </div>
         );
       })}
-      <OpeningSheet games={games} detail={detail} onClose={() => setDetail(null)} />
+      <OpeningSheet games={games} prev={prev} compare={compare} detail={detail} onClose={() => setDetail(null)} initial={initial} />
     </section>
   );
 }
 
 const fmtEval = (cp: number) => `${cp > 0 ? '+' : cp < 0 ? '−' : ''}${(Math.abs(cp) / 100).toFixed(1)}`;
 
-function OpeningSheet({ games, detail, onClose }: { games: StoredGame[]; detail: { side: OpeningSide; color: Color; name: string } | null; onClose: () => void }) {
-  const d = useMemo(() => (detail ? openingDetail(games, detail.side, detail.color, detail.name) : undefined), [games, detail]);
+function OpeningSheet({ games, prev, compare, detail, onClose, initial }: { games: StoredGame[]; prev: StoredGame[]; compare: boolean; detail: DetailKey | null; onClose: () => void; initial?: SheetTarget }) {
+  const [variation, setVariation] = useState<string | undefined>(detail?.variation);
+  useEffect(() => setVariation(detail?.variation), [detail]);
+  const d = useMemo(() => (detail ? openingDetail(games, detail.side, detail.color, detail.name, variation) : undefined), [games, detail, variation]);
+  const prevHere = useMemo(
+    () => (detail ? prev.filter((g) => g.userColor === detail.color && myOpenings(g)[detail.side] === detail.name && (variation === undefined || gameOpening(g).name === variation)) : []),
+    [prev, detail, variation],
+  );
+  // The list to reopen applies only to the opening (and variation) it was opened from.
+  const same = !!(detail && initial?.o && initial.o[0] === detail.side && initial.o[1] === detail.color && initial.o[2] === detail.name && initial.o[3] === variation);
+  const back: SheetTarget = detail ? { o: variation ? [detail.side, detail.color, detail.name, variation] : [detail.side, detail.color, detail.name] } : {};
+  const vKey = `${detail?.side}:${detail?.color}:${detail?.name}:${variation ?? ''}`;
   return (
     <BottomSheet open={!!detail} onClose={onClose} title={detail ? `${detail.name} · ${detail.color === 'w' ? 'you as White' : 'you as Black'}` : ''}>
       {d && detail && (
         <div className="opening-detail">
-          <h4>Variations</h4>
-          <ResultTable rows={d.variations} fadeSmall />
+          {variation ? (
+            <div className="variation-head">
+              <p className="small">
+                Only <b>{variationLabel(variation, detail.name)}</b> · {d.games.length} game{d.games.length === 1 ? '' : 's'}
+              </p>
+              <button className="link small" onClick={() => setVariation(undefined)}>
+                ‹ All variations
+              </button>
+            </div>
+          ) : (
+            <>
+              <h4>Variations</h4>
+              <ResultTable rows={d.variations} fadeSmall onSelect={(r) => setVariation(r.key)} />
+            </>
+          )}
           <h4>After the opening</h4>
           {d.analysedForEval ? (
             <p>
@@ -371,11 +394,13 @@ function OpeningSheet({ games, detail, onClose }: { games: StoredGame[]; detail:
           )}
           <h4>Where these games were decided</h4>
           <PhaseRows stats={d.phases} />
+          <LossBucketsSection key={`b:${vKey}`} games={d.games} back={back} initial={same ? initial?.b : undefined} />
+          <RecurringSection key={`r:${vKey}`} games={d.games} prev={prevHere} compare={compare} back={back} initial={same ? initial?.r : undefined} />
           <button
             className="btn primary small"
             onClick={() => navigate(`/games?${detail.side}=${encodeURIComponent(detail.name)}&color=${detail.color}`)}
           >
-            See these games ({d.games.length})
+            {variation ? `See all ${detail.name} games` : `See these games (${d.games.length})`}
           </button>
         </div>
       )}
