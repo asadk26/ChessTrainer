@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { storedFromPgn } from './helpers';
 import type { MoveEval, StoredGame } from '../src/domain/types';
-import { filterInsights, higherRated, MIN_GAMES, openingDetail, openingGroups, periodDelta, previousPeriod, scoreOf, variationLabel, ratedAbove, matchesOpponents, clampThreshold, opponentsLabel, filterSummary, DEFAULT_THRESHOLD } from '../src/analysis/insights';
+import { filterInsights, higherRated, MIN_GAMES, openingDetail, openingGroups, periodDelta, previousPeriod, scoreOf, variationLabel, ratedAtLeast, matchesOpponents, clampThreshold, opponentsLabel, filterSummary, DEFAULT_THRESHOLD } from '../src/analysis/insights';
 import { decidedIn, evalAfterOpening, phaseBounds, phaseOf, phaseStats } from '../src/analysis/phases';
 import { clockStats, mmss } from '../src/analysis/clock';
 import { filterGames, myOpenings } from '../src/analysis/gameList';
@@ -90,22 +90,24 @@ describe('period and opponent filters', () => {
     expect([asWhiteUp, asBlackUp, asBlackDown, level].map(higherRated)).toEqual([true, true, false, false]);
     expect(filterInsights([asWhiteUp, asBlackUp, asBlackDown, level], { period: 'all', opponents: 'higher' }, NOW)).toEqual([asWhiteUp, asBlackUp]);
   });
-  it('"Rated above" uses the opponent\'s rating in that game, strictly above the threshold', () => {
+  it('"Rated 1150+" uses the opponent\'s rating in that game, the threshold included', () => {
     const at = game({ blackElo: 1150 }); // you White: opponent exactly at the threshold
     const above = game({ blackElo: 1151 });
+    const below = game({ blackElo: 1149 });
     const asBlack = game({ white: 'y', black: ME, whiteElo: 1175, blackElo: 900 }); // opponent is White
     const myRatingHigh = game({ whiteElo: 1400, blackElo: 1100 }); // only the opponent's rating counts
     const noOpp = game({ blackElo: null });
     const noMine = game({ whiteElo: null, blackElo: 1300 }); // your rating missing doesn't matter here
-    expect([at, above, asBlack, myRatingHigh, noOpp, noMine].map((g) => ratedAbove(g, 1150))).toEqual([false, true, true, false, false, true]);
+    expect([at, above, below, asBlack, myRatingHigh, noOpp, noMine].map((g) => ratedAtLeast(g, 1150))).toEqual([true, true, false, true, false, false, true]);
     const f = { period: 'all' as const, opponents: 'above' as const, threshold: 1150 };
-    expect(filterInsights([at, above, asBlack, myRatingHigh, noOpp, noMine], f, NOW)).toEqual([above, asBlack, noMine]);
-    expect(ratedAbove(above, 1175)).toBe(false);
+    expect(filterInsights([at, above, below, asBlack, myRatingHigh, noOpp, noMine], f, NOW)).toEqual([at, above, asBlack, noMine]);
+    expect(ratedAtLeast(above, 1175)).toBe(false);
+    expect(ratedAtLeast(asBlack, 1175)).toBe(true);
     // Missing ratings are left out of Higher-rated too.
     expect(matchesOpponents(noMine, { opponents: 'higher' })).toBe(false);
     expect(matchesOpponents(noOpp, { opponents: 'all' })).toBe(true);
     // No threshold stored: the default.
-    expect(matchesOpponents(game({ blackElo: DEFAULT_THRESHOLD + 1 }), { opponents: 'above' })).toBe(true);
+    expect(matchesOpponents(game({ blackElo: DEFAULT_THRESHOLD }), { opponents: 'above' })).toBe(true);
   });
   it('thresholds snap to steps of 25 and stay in range; labels and the summary line', () => {
     expect([clampThreshold(1150), clampThreshold(1162), clampThreshold(1163), clampThreshold(-5), clampThreshold(9999), clampThreshold('x'), clampThreshold(undefined)]).toEqual([1150, 1150, 1175, 100, 3000, 1150, 1150]);

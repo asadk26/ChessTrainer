@@ -36,9 +36,9 @@ const PERIOD_LABEL: Record<Period, string> = { '7d': '7D', '30d': '30D', '90d': 
 const PERIOD_TEXT: Record<Period, string> = { '7d': 'in the last 7 days', '30d': 'in the last 30 days', '90d': 'in the last 90 days', all: 'so far' };
 const PREF = 'chesscoach:insights:filter';
 const OPPONENTS_ALL: Opponents[] = ['all', 'higher', 'above'];
-/** " against higher-rated opponents" / " against opponents rated above 1150" / "". */
+/** " against higher-rated opponents" / " against opponents rated 1150+" / "". */
 const opponentsText = (f: InsightFilter) =>
-  f.opponents === 'higher' ? ' against higher-rated opponents' : f.opponents === 'above' ? ` against opponents rated above ${f.threshold}` : '';
+  f.opponents === 'higher' ? ' against higher-rated opponents' : f.opponents === 'above' ? ` against opponents rated ${f.threshold}+` : '';
 
 function readFilter(): InsightFilter {
   try {
@@ -182,7 +182,7 @@ function OpponentsSheet({ open, onClose, filter, onChange, games, now }: { open:
           <label className="opp-radio">
             <input type="radio" name="opponents" checked={filter.opponents === 'above'} onChange={() => pick('above')} />
             <span className="opp-text">
-              Rated above
+              Rated at least
               <span className="muted small">{n(count('above'))}</span>
             </span>
           </label>

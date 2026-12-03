@@ -15,7 +15,7 @@ export const OPPONENTS: Opponents[] = ['all', 'higher', 'above'];
 export interface InsightFilter {
   period: Period;
   opponents: Opponents;
-  /** For 'above': the opponent's rating in that game must be higher than this. */
+  /** For 'above': the opponent's rating in that game must be at least this ("1150+"). */
   threshold?: number;
 }
 export const DEFAULT_THRESHOLD = 1150;
@@ -40,16 +40,16 @@ export function higherRated(g: Pick<StoredGame, 'headers' | 'userColor'>): boole
   return me !== undefined && them !== undefined && them > me;
 }
 
-/** The opponent was rated above `threshold` in that game (games without the rating are left out). */
-export function ratedAbove(g: Pick<StoredGame, 'headers' | 'userColor'>, threshold: number): boolean {
+/** The opponent was rated `threshold` or higher in that game, as "1150+" reads (games without the rating are left out). */
+export function ratedAtLeast(g: Pick<StoredGame, 'headers' | 'userColor'>, threshold: number): boolean {
   const them = opponentRating(g);
-  return them !== undefined && them > threshold;
+  return them !== undefined && them >= threshold;
 }
 
 /** Whether a game passes the opponents filter. */
 export function matchesOpponents(g: Pick<StoredGame, 'headers' | 'userColor'>, f: Pick<InsightFilter, 'opponents' | 'threshold'>): boolean {
   if (f.opponents === 'higher') return higherRated(g);
-  if (f.opponents === 'above') return ratedAbove(g, f.threshold ?? DEFAULT_THRESHOLD);
+  if (f.opponents === 'above') return ratedAtLeast(g, f.threshold ?? DEFAULT_THRESHOLD);
   return true;
 }
 
