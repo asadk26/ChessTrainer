@@ -1,17 +1,17 @@
-# Ground truth: chunkmonkey420 key moments (v10)
+# Ground truth: chunkmonkey420 key moments (v11)
 
 `ground-truth.json` is a hand-verified test set for Passed Pawn's move analysis.
 Each moment was found by Stockfish (depth 14) and its *mechanism* (why the move lost or what was missed) was checked with deeper lines (depth 18+).
 These are real games from chunkmonkey420, so treat the labels as a regression suite, not training data.
 
 ## What's in it
-- `moments[]`: 84 labeled moves from 70 games, each with:
+- `moments[]`: 85 labeled moves from 71 games, each with:
   - the FEN before the move, the move played, the engine's best move, and the opponent's best reply;
   - a `kind` (mistake or missed opportunity), a `primary_label`, `secondary_labels`, and a `mechanism` written in plain words;
   - an `expected_lesson`, a `must_not_label` list (wrong generic labels), and a `confidence`;
-  - a `split`: `tune` (41) or `holdout` (43).
+  - a `split`: `tune` (42) or `holdout` (43).
 - `clean_games[]`: 8 games with no real mistakes. The app must not invent a "you hang pieces" or "develop faster" lesson for these.
-- `games[]`: the full movetext and result for every game referenced, plus `expected_summary` for Drearydoc and Atayan48.
+- `games[]`: the full movetext and result for every game referenced, plus `expected_summary` for Drearydoc and Atayan48, an optional `termination`, and an optional `decisive_moment` (`ply`, `lost_from_ply`): the app must call that move the decisive mistake and make it a lesson, and nothing from `lost_from_ply` on may be a lesson or lead "What hurt you" (a hard fail otherwise).
 - `label_definitions`: the taxonomy. Add labels only when a new mechanism truly doesn't fit one of these.
 
 ## How to use it
@@ -30,6 +30,7 @@ These are real games from chunkmonkey420, so treat the labels as a regression su
 - Engine numbers will differ slightly from the app's engine depth. Match on ply/SAN, not on exact centipawns.
 - `Sparrrowfalls 27.Qxb5` only shows up as a mistake at depth ≥ 18. If the app runs shallower, it's allowed to miss it (score 0, not a fail).
 - **Correction:** in Drearydoc, **12.f3 was Stockfish's top move**. The root cause is 13.Nh3 (pawn fork after ...exf3 Rxf3 g4), then 16.Bxg4. Any earlier regression test that blamed 12.f3 for "loosening the kingside" is wrong and should be replaced by `expected_summary` here.
+- **v11:** BrianOmbeo (Dec 4) as tune: 14.Qh5 `queen_chased` (new label: the queen is kicked with tempo while Black wins f2), with a `decisive_moment` (ply 27; lost from ply 29). Counts: 85 moments (42 tune, 43 holdout), 71 games, 8 clean games.
 - **v10:** aa12359 (Nov 23) as tune: 20.Bxa7 `threat_ignored`, plus summary rules for that game. Counts: 84 moments (41 tune, 43 holdout), 70 games, 8 clean games.
 - **v9:** Rajib557 (Nov 14) as tune: 22.Qd2 `discovered_attack_allowed` (the material falls 8 half-moves deep), plus summary rules for that game. Counts: 83 moments (40 tune, 43 holdout), 69 games, 7 clean games.
 - **v8:** JoeYoaGoGo (Nov 12) as tune: 26...Red8 is `in_between_move` (Qxd8+ captures with check, then Rxa3), never a back-rank mate. Counts: 82 moments (39 tune, 43 holdout), 68 games, 7 clean games.

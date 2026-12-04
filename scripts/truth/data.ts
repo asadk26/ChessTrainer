@@ -31,6 +31,13 @@ export interface TruthGame {
   result: string;
   movetext: string;
   expected_summary?: { story: string[]; must_not_flag: string[] };
+  /** The PGN Termination tag ("X won on time"), when the ending matters to the summary. */
+  termination?: string;
+  /**
+   * The move that decided the game (a ply of yours), and the first ply from which you were already
+   * lost: nothing from there on may be the decisive moment, a lesson, or the first "What hurt you".
+   */
+  decisive_moment?: { ply: number; lost_from_ply: number; note?: string };
 }
 export interface CleanGame {
   game: string;
@@ -54,7 +61,8 @@ export const positionsPath = (name: string) => join(TRUTH_DIR, 'positions', `${g
 
 export function storedGame(g: TruthGame): StoredGame {
   const [white, black] = g.game.split(' vs ');
-  const parsed = parsePgn(`[White "${white}"]\n[Black "${black}"]\n[Result "${g.result}"]\n\n${g.movetext}\n`);
+  const termination = g.termination ? `[Termination "${g.termination}"]\n` : '';
+  const parsed = parsePgn(`[White "${white}"]\n[Black "${black}"]\n[Result "${g.result}"]\n${termination}\n${g.movetext}\n`);
   const userColor = g.my_color === 'white' ? 'w' : 'b';
   return {
     id: gameSlug(g.game),

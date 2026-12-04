@@ -46,6 +46,7 @@ function appLabel(f: Finding): string {
       threat_ignored: ['threat_ignored', 'threat_ignored'],
       removed_defender: ['removed_defender', 'removed_defender_missed'],
       unblocked_queen: ['opened_line_to_own_queen', 'opened_line_to_queen_missed'],
+      queen_chased: ['queen_chased', 'queen_chase_missed'],
     };
     if (map[pattern]) return map[pattern][better ? 1 : 0];
   }
@@ -304,6 +305,30 @@ for (const g of truth.games) {
 }
 if (!attributionFails) console.log('  ✓ all games');
 
-const hardFails = results.filter((r) => r.hardFail).length + cleanFails + attributionFails;
+// Decisive moments: the move that decided a lost game is the one the app calls decisive, it is a
+// lesson, and nothing played after the game was already lost is a lesson or leads "What hurt you".
+console.log('\nDecisive moments (the app must name this move, and nothing after the game was lost):');
+let decisiveFails = 0;
+for (const g of truth.games.filter((x) => x.decisive_moment)) {
+  const cg = coached.get(g.game)!;
+  const { ply, lost_from_ply } = g.decisive_moment!;
+  const p = cg.plies[ply - 1];
+  const name = (k: number) => {
+    const q = cg.plies[k - 1];
+    return q ? `${q.moveNumber}${q.color === 'w' ? '.' : '...'}${q.san}` : `ply ${k}`;
+  };
+  const lessons = cg.moments.filter((m) => m.kind === 'mistake' && m.tier === 'lesson').map((m) => m.ply);
+  const firstHurt = cg.report?.hurt[0]?.keyPlies ?? cg.report?.hurt[0]?.plies ?? [];
+  const bad = [
+    !lessons.includes(ply) ? `${name(ply)} is not a lesson` : '',
+    !(cg.report?.story ?? '').includes(`decisive mistake: ${name(ply)}`) ? `the story doesn't call ${name(ply)} the decisive mistake` : '',
+    ...lessons.filter((k) => k >= lost_from_ply).map((k) => `${name(k)} (already lost) is a lesson`),
+    firstHurt.length && firstHurt.every((k) => k >= lost_from_ply) ? `"What hurt you" leads with ${name(firstHurt[0])} (already lost)` : '',
+  ].filter(Boolean);
+  decisiveFails += bad.length ? 1 : 0;
+  console.log(`  ${bad.length ? '‼' : '✓'} ${pad(g.game, 38)} ${bad.length ? bad.join('; ') : `${name(ply)} is the decisive lesson`}   (lessons: ${lessons.map(name).join(', ') || 'none'}; ${p?.san ?? '?'})`);
+}
+
+const hardFails = results.filter((r) => r.hardFail).length + cleanFails + attributionFails + decisiveFails;
 console.log(`\n${hardFails ? `${hardFails} hard fail(s)` : 'No hard fails'}.`);
 process.exit(hardFails ? 1 : 0);

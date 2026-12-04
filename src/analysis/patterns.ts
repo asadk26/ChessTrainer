@@ -7,7 +7,7 @@ import type { Color, PieceType } from '../domain/types';
 import { COLOR_NAME, PIECE_NAME, PIECE_VALUE, attackedEnemyPieces, attackersOf, exchangeGain, isLoose, kingSquare, materialAfterLine, materialBalance, other, pieceAt, underThreat } from '../chess/board';
 import { hangingPieces, pinsBy } from './boardFacts';
 
-export type PatternTag = 'in_between_move' | 'knight_fork' | 'fork' | 'hanging_piece' | 'pin' | 'discovered_attack' | 'trapped_piece' | 'opened_line' | 'back_rank' | 'removed_defender' | 'unblocked_queen' | 'pawn_fork' | 'bigger_capture' | 'skewer' | 'greedy_queen' | 'stuck_deep' | 'blocked_with_tempo' | 'incomplete_exchange' | 'threat_ignored' | 'capture_with_check';
+export type PatternTag = 'in_between_move' | 'knight_fork' | 'fork' | 'hanging_piece' | 'pin' | 'discovered_attack' | 'trapped_piece' | 'opened_line' | 'back_rank' | 'removed_defender' | 'unblocked_queen' | 'pawn_fork' | 'bigger_capture' | 'skewer' | 'greedy_queen' | 'stuck_deep' | 'blocked_with_tempo' | 'incomplete_exchange' | 'threat_ignored' | 'capture_with_check' | 'queen_chased';
 
 export const PATTERN_LABEL: Record<PatternTag, string> = {
   in_between_move: 'In-between move',
@@ -30,6 +30,7 @@ export const PATTERN_LABEL: Record<PatternTag, string> = {
   incomplete_exchange: 'Unfinished trade',
   threat_ignored: 'Threat ignored',
   capture_with_check: 'Counter-threat captured with check',
+  queen_chased: 'Queen chased with tempo',
 };
 
 /** One reusable rule per pattern. */
@@ -54,6 +55,7 @@ export const PATTERN_RULE: Record<PatternTag, string> = {
   incomplete_exchange: 'Finish a trade before starting a new idea: after captures and checks, recount the material and take back.',
   threat_ignored: 'After every opponent move, ask: what does that move attack? Deal with threats before following your own plan.',
   capture_with_check: 'When your piece is attacked and you answer with a counter-threat, check whether they can capture your threat with check.',
+  queen_chased: 'Before moving your queen, check which pawns and pieces can attack it there: each kick gives them a free move.',
 };
 
 /** What happened, said from the player's side: what the opponent's reply did, or what the better move had. */
@@ -78,6 +80,7 @@ export const PATTERN_PHRASE: Record<PatternTag, { refutation: string; better: st
   incomplete_exchange: { refutation: 'left a trade unfinished', better: 'left a trade unfinished' },
   threat_ignored: { refutation: 'ignored a threat', better: 'ignored a threat' },
   capture_with_check: { refutation: 'answered a threat with a counter-threat that could be captured with check', better: 'missed a capture with check' },
+  queen_chased: { refutation: 'put your queen where it could be chased with tempo', better: 'missed a chance to chase their queen' },
 };
 
 /** The rule for a tactic you missed (your own chance), where it differs from the defensive one. */
@@ -577,6 +580,54 @@ function greedyQueen(fenBefore: string, fs: Frame[], mover: Color): PatternHit |
 }
 
 /**
+ * Your queen move, then the opponent's line attacks that queen with tempo twice in a row (each
+ * of their first two moves attacks it, each of your answers is a queen move), and they come out
+ * ahead in material while it runs: 14.Qh5 g6 15.Qh4 Be7 16.Qh3 Nxf2.
+ */
+function queenChased(fenBefore: string, fs: Frame[], mover: Color): PatternHit | undefined {
+  const played = fs[0]?.move;
+  if (!played || played.color !== mover || played.piece !== 'q' || fs.length < 5) return;
+  const opp = other(mover);
+  let at = played.to;
+  const kicks: string[] = [];
+  for (let k = 1; k <= 3; k += 2) {
+    const kick = fs[k];
+    const answer = fs[k + 1];
+    // A kick is a non-queen move (a queen trade offer isn't a chase) after which a new, cheaper piece
+    // attacks the queen; the answer is the queen stepping away (not taking anything worth it).
+    if (!kick || kick.move.color !== opp || kick.move.piece === 'q' || /[+#]/.test(kick.move.san)) return;
+    const before = attackersOf(kick.before, at, opp);
+    const fresh = attackersOf(kick.after, at, opp).filter((a) => !before.includes(a) && pieceAt(kick.after, a)?.type !== 'q');
+    if (!fresh.length) return;
+    if (!answer || answer.move.color !== mover || answer.move.from !== at || answer.move.piece !== 'q') return;
+    if (answer.move.captured && PIECE_VALUE[answer.move.captured as PieceType] >= 3) return;
+    kicks.push(kick.move.san);
+    at = answer.move.to;
+  }
+  // While the queen ran, they won material (at least a pawn, kept to the end of the look); the
+  // capture may be one of the kicks itself (14...g6 15.Qh3 Nxf2, hitting the queen on h3).
+  const win = fs.slice(1).find((f) => f.move.color === opp && f.move.captured);
+  const net = materialBalance(fs[fs.length - 1].after, mover) - materialBalance(fenBefore, mover);
+  if (!win || net > -1) return;
+  const dots = opp === 'b' ? '...' : '';
+  const prize = sq(win.move.captured as PieceType, win.move.to);
+  const [k0, k1] = kicks.map((k) => `${dots}${k}`);
+  const evidence =
+    win.move.san === kicks[1]
+      ? `${k0} attacked your queen, then ${k1} took the ${prize} and hit it again`
+      : win.move.san === kicks[0]
+        ? `${k0} took the ${prize} with an attack on your queen, then ${k1} hit it again`
+        : `${k0} and ${k1} attacked your queen with tempo, and while it ran, ${dots}${win.move.san} won the ${prize}`;
+  return {
+    tag: 'queen_chased',
+    side: 'refutation',
+    at: 1,
+    square: win.move.to,
+    evidence,
+  };
+}
+
+/**
  * The move uncovered a line to your own queen: an enemy bishop, rook or queen attacks it now and
  * didn't before (the square you left was the only change, so that unit was the blocker), and the
  * opponent's line takes the queen.
@@ -716,6 +767,8 @@ function detectPatternWithin(plies: number, fenBefore: string, playedUci: string
   if (raid) return raid;
   const deep = stuckDeep(fenBefore, refutation, mover);
   if (deep) return deep;
+  const chased = queenChased(fenBefore, refutation, mover);
+  if (chased) return chased;
   const unblocked = unblockedQueen(fenBefore, refutation, mover);
   if (unblocked) return unblocked;
   const guard = removedDefender(fenBefore, refutation, mover);
@@ -803,5 +856,9 @@ export const PATTERN_FOCUS: Record<PatternTag, { title: string; detail: string }
   unblocked_queen: { title: 'Before you move a blocker, check the line it was blocking.', detail: 'When your queen sits on the same file, rank or diagonal as an enemy bishop, rook or queen, the piece or pawn in between is all that keeps it safe. Before you move that blocker — even to capture something — check what it uncovers.' },
   removed_defender: { title: 'Before you move a piece, ask what it was guarding.', detail: 'Every piece and pawn may be the only thing protecting something else. Before you move one, look at what it defends right now — if that piece or pawn would be left loose, keep the guard or protect it another way first.' },
   threat_ignored: { title: 'After every opponent move, ask what it attacks.', detail: 'When a piece of yours is already under attack, your move has to deal with it: move it, defend it, or make a bigger threat. Before following your own plan, look at what the last move attacks.' },
+  queen_chased: {
+    title: 'Before moving your queen, check which pawns and pieces can attack it there.',
+    detail: 'A queen that can be attacked by a pawn or a minor piece has to move again, and every time it does, your opponent gets a free move. When your queen is attacked, look for a square where it can’t be kicked again (or trade it off) instead of just stepping away.',
+  },
   hanging_piece: { title: 'Before you let go of a piece, check whether it can simply be taken.', detail: 'Do a two-second blunder check on every move: for the square you are moving to, and for the piece you are moving away from — what can now be captured for free?' },
 };

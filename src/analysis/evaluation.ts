@@ -104,3 +104,11 @@ export function closeToBest(tried: { win: number; cp: number }, best: { win: num
 }
 
 export const CP_TOLERANCE = 120;
+
+/**
+ * At or below this (centipawns, from your side, before the move) the game was already lost: a slip
+ * there is still shown, as a note, but it is never one of the game's lessons and ranks after every
+ * move made while the game was still in the balance.
+ */
+export const ALREADY_LOST_CP = -300;
+export const alreadyLost = (e: { cpBefore: number } | undefined) => !!e && e.cpBefore <= ALREADY_LOST_CP;

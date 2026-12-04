@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "changelog": [
     "v10 (2026-11-23): aa12359 game (Nov 23) as tune: 20.Bxa7 threat_ignored, plus summary expectations (no passive-rook item, no false 8.Nxd4 trap credit, headline consistent with What hurt you, name 10.dxc3).",
     "v9 (2026-11-14): Rajib557 game (Nov 14) as tune: 22.Qd2 discovered_attack_allowed (deep, 8 half-moves), plus summary expectations (no king-safety lesson on 20.f3; credit settled material; passed pawn credited to 39.Rxc7).",
@@ -42,7 +42,8 @@
     "unsound_sacrifice": "Material sacrifice without enough attackers to follow up.",
     "castled_into_attack": "Castling into an existing pin and/or pawn storm.",
     "promotion_square_covered": "Promoting on a square the opponent controls.",
-    "opening_structure_error": "Opening move that misreads the pawn structure (e.g. wrong pawn break for the line played)."
+    "opening_structure_error": "Opening move that misreads the pawn structure (e.g. wrong pawn break for the line played).",
+    "queen_chased": "Player's queen move to a square where cheaper enemy pieces/pawns attack it with tempo, move after move, and the opponent gains material or a decisive attack while it runs."
   },
   "usage": [
     "Run the app's analysis + detectors on each game in games[]; for each moment, compare the detector's primary label (and lesson) to primary_label/secondary_labels.",
@@ -2327,6 +2328,37 @@
       ],
       "confidence": "medium",
       "split": "tune"
+    },
+    {
+      "id": "BrianOmbeo-14-Qh5",
+      "game": "chunkmonkey420 vs BrianOmbeo",
+      "my_color": "white",
+      "move_number": 14,
+      "played": "Qh5",
+      "ply": 27,
+      "fen_before": "r2q1rk1/p1pb1pp1/1pn4p/2b1p3/6nQ/2NP1NP1/PP1BPPBP/R4RK1 w - - 4 14",
+      "kind": "mistake",
+      "primary_label": "queen_chased",
+      "secondary_labels": [
+        "threat_ignored"
+      ],
+      "engine": {
+        "eval_before_cp_mover": 20,
+        "eval_after_cp_mover": -410,
+        "win_pct_drop": null,
+        "best_move": "Qxd8",
+        "opponent_best_reply": "g6"
+      },
+      "mechanism": "After 13...Ng4 the d8 queen attacked the h4 queen (discovered by the knight). 14.Qxd8 trades and keeps equality. 14.Qh5 stepped to a square where it is kicked with tempo: 14...g6, then ...Nxf2 (taking the pawn and hitting the queen on h3) or ...Be7; Black wins f2 and keeps attacking while the queen runs. About -4.1 at depth 20.",
+      "expected_lesson": "When your queen is attacked, look for a square where it cannot be kicked again, or trade it off.",
+      "must_not_label": [
+        "hanging_piece",
+        "moved_piece_twice",
+        "development",
+        "mate_allowed"
+      ],
+      "confidence": "high",
+      "split": "tune"
     }
   ],
   "clean_games": [
@@ -2965,6 +2997,19 @@
           "\"no serious mistakes\" headline together with a \"What hurt you\" item",
           "\"isolated pawn\" as the explanation of 20.Bxa7"
         ]
+      }
+    },
+    {
+      "game": "chunkmonkey420 vs BrianOmbeo",
+      "my_color": "white",
+      "result": "0-1",
+      "link": "https://www.chess.com/game/live/188677853160",
+      "movetext": "1. c4 d5 2. cxd5 Qxd5 3. Nc3 Qd8 4. g3 e5 5. Bg2 Nc6 6. Nf3 Nf6 7. d3 Bc5 8. O-O O-O 9. Bg5 h6 10. Bd2 Bf5 11. Qb3 b6 12. Qa4 Bd7 13. Qh4 Ng4 14. Qh5 g6 15. Qh4 Be7 16. Qh3 Nxf2 17. Qxh6 Ng4 18. Qh3 Kg7 19. Bg5 Rh8 20. Bxe7 Qxe7 21. Nd5 Qd8 22. Nh4 Ne3 23. Nf5+ Nxf5 24. Qg4 Ne3 25. Rxf7+ Kxf7 26. Qf3+ Nf5 27. e4 Nd4 28. Qf2 Ne2+ 29. Qxe2 Nd4 30. Rf1+ Kg7 31. Qf2 Rf8 32. Nf4 g5 33. Nh5+ Kg6 34. Nf4+ gxf4 35. gxf4 Rxf4 36. Qg3+ Rg4 37. Qxe5 Ne2+ 38. Kh1 Qh4 39. h3 Ng3+ 40. Kg1 Ne2+ 41. Kh1 Re8 0-1",
+      "termination": "BrianOmbeo won on time",
+      "decisive_moment": {
+        "ply": 27,
+        "lost_from_ply": 29,
+        "note": "14.Qh5?? (+0.2 -> about -4.1 at depth 20) decided the game; 13.Qh4 was only a small inaccuracy (13.Ne4 best). From move 15 on White was already lost: no later move may be the decisive moment, a lesson, or lead 'What hurt you'."
       }
     }
   ]

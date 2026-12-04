@@ -18,7 +18,7 @@ import { CATEGORIES } from '../domain/categories';
 import type { PatternTag } from './patterns';
 import { playLine } from '../chess/board';
 import { buildMomentText, goodIdeaText } from '../coach/templates';
-import { CP_TOLERANCE, pd, positionCp, scoreToCp, winPercent } from './evaluation';
+import { CP_TOLERANCE, alreadyLost, pd, positionCp, scoreToCp, winPercent } from './evaluation';
 import { countsAsPattern, isStateFinding } from '../coach/report';
 
 export interface PriorGameFindings {
@@ -202,11 +202,11 @@ export function buildMoments(input: MomentInput): TeachingMoment[] {
       return !mine || all.findIndex((y) => key(y.fs) === mine) === k;
     })
     // Highest learning value first: refutations, missed tactics, swings, habits, positional, small slips.
-    .map((x) => ({ ...x, priority: priorityOf(x.fs, evals[x.ply - 1], prior) }))
-    .sort((a, b) => a.priority - b.priority || b.score - a.score)
+    .map((x) => ({ ...x, priority: priorityOf(x.fs, evals[x.ply - 1], prior), lost: alreadyLost(evals[x.ply - 1]) }))
+    .sort((a, b) => Number(a.lost) - Number(b.lost) || a.priority - b.priority || b.score - a.score)
     .slice(0, MAX_MISTAKE_MOMENTS);
 
-  const moments: TeachingMoment[] = scored.map(({ ply, fs, score, priority }, rank) => {
+  const moments: TeachingMoment[] = scored.map(({ ply, fs, score, priority, lost }, rank) => {
     const primary = primaryFinding(fs)!;
     const idx = ply - 1;
     const played = plies[idx];
@@ -253,7 +253,7 @@ export function buildMoments(input: MomentInput): TeachingMoment[] {
     const victim = primary.facts.victimSquare as string | undefined;
     const refutationUci = positions[ply]?.lines[0]?.pv[0];
     const refutationSan = refutationUci ? playLine(played.fenAfter, [refutationUci])[0]?.san : undefined;
-    const tier = rank < MAX_LESSONS ? ('lesson' as const) : ('note' as const);
+    const tier = rank < MAX_LESSONS && !lost ? ('lesson' as const) : ('note' as const);
     return {
       id: `${input.gameId}:${ply}`,
       ply,

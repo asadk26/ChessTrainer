@@ -10,6 +10,7 @@ import type { PriorGameFindings } from '../analysis/moments';
 import { summarizePhases } from '../analysis/context';
 import { turningPoints, winArc, winStory } from './turningPoints';
 import { verdictOf } from '../analysis/engineReview';
+import { alreadyLost } from '../analysis/evaluation';
 
 export interface ReportInput {
   plies: PlyRecord[];
@@ -509,7 +510,13 @@ export function gameStory(plies: PlyRecord[], contexts: Map<number, PlyContext> 
 
 export function buildReport(input: ReportInput): GameReport {
   const { plies, findings, userColor, prior, contexts } = input;
-  const groups = groupByTheme(findings.filter(leadsSummary));
+  // A loss with a decisive drop: the lesson comes from what explains that move (or its setup),
+  // and the story tells it in order — setup, decisive mistake, result.
+  const rc = input.evals && input.lost ? rootCause({ plies, evals: input.evals, userColor, findings, termination: input.termination, lost: true }) : undefined;
+  // Slips made after the decisive move, from an already lost position, didn't decide anything:
+  // they aren't part of the summary (they can still be notes in the review).
+  const afterDecided = (f: Finding) => !!rc && !isStateFinding(f) && f.ply > rc.decisive.ply && alreadyLost(input.evals?.[f.ply - 1]);
+  const groups = groupByTheme(findings.filter((f) => leadsSummary(f) && !afterDecided(f)));
   const strongGroups = groups.filter((g) => g.strong);
   const didWell = didWellItems(findings, plies, userColor);
   // Main summary: themes with strong evidence first; a weaker (but credible) theme only fills remaining space.
@@ -533,9 +540,16 @@ export function buildReport(input: ReportInput): GameReport {
   // With no strong theme, a credible weaker one (the one we'll mention) still beats a generic default.
   // In a game you won, weak evidence isn't a lesson: the default advice is more honest than a guess.
   const chosen = chooseFocus(groups, prior) ?? (input.won ? undefined : groups.find((g) => !g.findings.every(isSoft))?.theme);
-  // A loss with a decisive drop: the lesson comes from what explains that move (or its setup),
-  // and the story tells it in order — setup, decisive mistake, result.
-  const rc = input.evals && input.lost ? rootCause({ plies, evals: input.evals, userColor, findings, termination: input.termination, lost: true }) : undefined;
+  // "What hurt you" starts with the move that decided the game; slips made after it, from an already
+  // lost position, didn't hurt you any more and aren't listed.
+  if (rc) {
+    const at = rc.decisive.ply;
+    const keys = (h: ReportItem) => h.keyPlies ?? h.plies ?? [];
+    const aboutTheGame = (h: ReportItem) => findings.some((f) => f.category === h.category && keys(h).includes(f.ply) && isStateFinding(f));
+    const lostAfter = (h: ReportItem) => keys(h).length > 0 && !aboutTheGame(h) && keys(h).every((k) => k > at && alreadyLost(input.evals?.[k - 1]));
+    const kept = hurt.filter((h) => !lostAfter(h)).sort((a, b) => Number(keys(b).includes(at)) - Number(keys(a).includes(at)));
+    hurt.splice(0, hurt.length, ...kept);
+  }
   // Only a specific explanation (a named tactic, a defended pawn, mate, a truly loose piece) takes
   // over the headline and the focus; otherwise the story is still told, under the usual headline.
   const specific = (f: Finding) => (!!f.facts.pattern && f.facts.patternSide !== 'better') || f.category === 'defended_grab' || !!f.facts.mate || f.facts.hanging === 'moved' || f.facts.hanging === 'left';
