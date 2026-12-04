@@ -38,7 +38,7 @@ export interface ThemeGroup {
 }
 
 const RECENT = 5;
-export const REPORT_VERSION = 32;
+export const REPORT_VERSION = 33;
 
 /** Positions to draw for a theme: each episode's move, plus the retreat in a round trip. Max 4. */
 function keyPliesOf(group: ThemeGroup, plies: PlyRecord[]): number[] {
@@ -516,7 +516,8 @@ export function buildReport(input: ReportInput): GameReport {
   // Slips made after the decisive move, from an already lost position, didn't decide anything:
   // they aren't part of the summary (they can still be notes in the review).
   const afterDecided = (f: Finding) => !!rc && !isStateFinding(f) && f.ply > rc.decisive.ply && alreadyLost(input.evals?.[f.ply - 1]);
-  const groups = groupByTheme(findings.filter((f) => leadsSummary(f) && !afterDecided(f)));
+  // The decided-here fallback (no tactic named) is its own first item below, never folded into a theme.
+  const groups = groupByTheme(findings.filter((f) => leadsSummary(f) && !afterDecided(f) && !f.facts.decisiveDrop));
   const strongGroups = groups.filter((g) => g.strong);
   const didWell = didWellItems(findings, plies, userColor);
   // Main summary: themes with strong evidence first; a weaker (but credible) theme only fills remaining space.
@@ -548,11 +549,13 @@ export function buildReport(input: ReportInput): GameReport {
     const aboutTheGame = (h: ReportItem) => findings.some((f) => f.category === h.category && keys(h).includes(f.ply) && isStateFinding(f));
     const lostAfter = (h: ReportItem) => keys(h).length > 0 && !aboutTheGame(h) && keys(h).every((k) => k > at && alreadyLost(input.evals?.[k - 1]));
     const kept = hurt.filter((h) => !lostAfter(h)).sort((a, b) => Number(keys(b).includes(at)) - Number(keys(a).includes(at)));
-    hurt.splice(0, hurt.length, ...kept);
+    // The decisive move always leads, even when its theme didn't make the list on its own.
+    if (!kept.some((h) => keys(h).includes(at))) kept.unshift({ text: rc.decisive.evidence, plies: [at], keyPlies: [at], category: rc.decisive.category });
+    hurt.splice(0, hurt.length, ...kept.slice(0, 3));
   }
   // Only a specific explanation (a named tactic, a defended pawn, mate, a truly loose piece) takes
   // over the headline and the focus; otherwise the story is still told, under the usual headline.
-  const specific = (f: Finding) => (!!f.facts.pattern && f.facts.patternSide !== 'better') || f.category === 'defended_grab' || !!f.facts.mate || f.facts.hanging === 'moved' || f.facts.hanging === 'left';
+  const specific = (f: Finding) => !!f.facts.decisiveDrop || (!!f.facts.pattern && f.facts.patternSide !== 'better') || f.category === 'defended_grab' || !!f.facts.mate || f.facts.hanging === 'moved' || f.facts.hanging === 'left';
   const decisiveLesson = rc && specific(rc.decisive) ? lessonFor(rc.decisive, findings) : undefined;
   const focusTheme = decisiveLesson?.theme ?? chosen ?? 'opponent_threats';
   // The default advice stays default: no tactic from a weak finding dressed up as this game's lesson.
@@ -576,7 +579,9 @@ export function buildReport(input: ReportInput): GameReport {
       .filter((f) => SETUP_CATEGORIES.includes(f.category) && !(f.category === 'king_safety' && f.facts.notCastled))
       .map((f) => setupClause(f, userColor))
       .filter(Boolean);
-    headline = `${capitalise(decisiveLesson.clause)}${setup.length ? `, after ${setup.join(' and ')}` : ''}${centre ? ', with your king still in the centre' : ''}. The key lesson from this game: ${lowerFirst(focusMeta.focusTitle)}`;
+    headline = rc.decisive.facts.decisiveDrop
+      ? `${setup.length ? `After ${setup.join(' and ')}, ` : ''}${decisiveLesson.clause}${centre ? ', with your king still in the centre' : ''}. The key lesson from this game: ${lowerFirst(focusMeta.focusTitle)}`
+      : `${capitalise(decisiveLesson.clause)}${setup.length ? `, after ${setup.join(' and ')}` : ''}${centre ? ', with your king still in the centre' : ''}. The key lesson from this game: ${lowerFirst(focusMeta.focusTitle)}`;
   } else if (!lead && (slips.length || unexplained.length)) {
     // Same count as "What hurt you" shows, so the two never disagree.
     const n = new Set([...slips.map((f) => f.ply), ...unexplained.map((u) => u.ply)]).size;
@@ -656,6 +661,18 @@ function winOrGameStory(tp: ReturnType<typeof turningPoints> | undefined, plies:
 /** The lesson of the move that decided a game: its named tactic or specific detector first. */
 function lessonFor(f: Finding, findings: Finding[]): { focusTitle: string; focusDetail: string; clause: string; label: string; theme: ThemeId } | undefined {
   const theme = themeOf(f.category);
+  // The decided-here move with no tactic to name: the honest version — what it cost, and where to look.
+  if (f.facts.decisiveDrop) {
+    const mv = moveOf(f);
+    const cost = f.facts.lostPawns !== undefined ? `lost about ${f.facts.lostPawns} pawns` : 'turned the game into a forced loss';
+    return {
+      focusTitle: "Before you commit to a move, look for your opponent's strongest reply",
+      focusDetail: `${mv} ${cost} and decided this game.${f.facts.line ? ` Stockfish's line: ${f.facts.line}.` : ''}${f.facts.best ? ` It preferred ${f.facts.best}.` : ''} I can't name a tactic for it, so open it in Analyze to see the reply you missed.`,
+      clause: `${mv} ${cost}, and that decided the game`,
+      label: THEMES.opponent_threats.label,
+      theme: 'opponent_threats',
+    };
+  }
   if (f.facts.pattern && f.facts.patternSide !== 'better') {
     const tag = f.facts.pattern as PatternTag;
     return { focusTitle: PATTERN_FOCUS[tag].title, focusDetail: PATTERN_FOCUS[tag].detail, clause: `you ${PATTERN_PHRASE[tag].refutation}`, label: PATTERN_LABEL[tag], theme: theme ?? 'tactics' };

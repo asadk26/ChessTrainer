@@ -188,17 +188,25 @@ export interface RootCause {
 }
 
 /**
+ * The "decided here" move of a loss: the biggest drop in your winning chances (15 points or more,
+ * from a game that wasn't already lost) that you never fully came back from — a later swing that
+ * only half-recovers still counts.
+ */
+export function decisiveDrop(evals: MoveEval[], userColor: Color): MoveEval | undefined {
+  const mine = evals.filter((e) => e.color === userColor);
+  return mine
+    .filter((e, k) => e.winDrop >= 15 && e.winBefore >= 30 && mine.slice(k + 1).every((x) => x.winBefore < e.winBefore - 5))
+    .sort((a, b) => b.winDrop - a.winDrop)[0];
+}
+
+/**
  * The decisive drop: the biggest drop in your winning chances that you never fully came back from,
  * in a game that wasn't already lost. Then the setup: detectors that fired on your moves in the dozen
  * plies before it.
  */
 export function rootCause(ctx: Ctx & { findings: Finding[]; termination?: string; lost: boolean }): RootCause | undefined {
   if (!ctx.lost) return undefined;
-  const mine = ctx.evals.filter((e) => e.color === ctx.userColor);
-  // The biggest drop you never fully came back from (a later swing that only half-recovers still counts).
-  const decisiveEval = mine
-    .filter((e, k) => e.winDrop >= 15 && e.winBefore >= 30 && mine.slice(k + 1).every((x) => x.winBefore < e.winBefore - 5))
-    .sort((a, b) => b.winDrop - a.winDrop)[0];
+  const decisiveEval = decisiveDrop(ctx.evals, ctx.userColor);
   if (!decisiveEval) return undefined;
   const at = decisiveEval.ply;
   // Low-confidence findings are guesses: the story never repeats them, as setup or as the decisive move.

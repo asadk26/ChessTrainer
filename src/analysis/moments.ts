@@ -166,6 +166,8 @@ export interface MomentInput {
   userColor: Color;
   prior: PriorGameFindings[];
   explanations?: Record<number, MoveExplanation>;
+  /** In a loss, the move that decided it: always a lesson, and nothing smaller or later outranks it. */
+  decisivePly?: number;
 }
 
 export { isStateFinding };
@@ -193,7 +195,7 @@ export function buildMoments(input: MomentInput): TeachingMoment[] {
 
   const scored = [...byPly.entries()]
     .map(([ply, fs]) => ({ ply, fs, score: significance(fs, evals, prior) }))
-    .filter((x) => x.score >= MIN_SIGNIFICANCE)
+    .filter((x) => x.score >= MIN_SIGNIFICANCE || x.ply === input.decisivePly)
     .sort((a, b) => b.score - a.score)
     // The same lesson twice (e.g. the same missed mate on two moves) only needs one moment.
     .filter((x, k, all) => {
@@ -202,8 +204,9 @@ export function buildMoments(input: MomentInput): TeachingMoment[] {
       return !mine || all.findIndex((y) => key(y.fs) === mine) === k;
     })
     // Highest learning value first: refutations, missed tactics, swings, habits, positional, small slips.
-    .map((x) => ({ ...x, priority: priorityOf(x.fs, evals[x.ply - 1], prior), lost: alreadyLost(evals[x.ply - 1]) }))
-    .sort((a, b) => Number(a.lost) - Number(b.lost) || a.priority - b.priority || b.score - a.score)
+    // The move that decided a loss comes first, then moves made while the game was still open.
+    .map((x) => ({ ...x, priority: priorityOf(x.fs, evals[x.ply - 1], prior), lost: alreadyLost(evals[x.ply - 1]), decisive: x.ply === input.decisivePly }))
+    .sort((a, b) => Number(b.decisive) - Number(a.decisive) || Number(a.lost) - Number(b.lost) || a.priority - b.priority || b.score - a.score)
     .slice(0, MAX_MISTAKE_MOMENTS);
 
   const moments: TeachingMoment[] = scored.map(({ ply, fs, score, priority, lost }, rank) => {

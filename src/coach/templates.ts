@@ -71,7 +71,7 @@ export function momentTitle(f: Finding, played: PlyRecord): string {
     case 'pawn_storm':
       return `${mv} — a pawn storm at your king`;
     case 'calculation':
-      return `${mv} — check the opponent's reply`;
+      return f.facts.decisiveDrop ? `${mv} — the move that decided the game` : `${mv} — check the opponent's reply`;
     case 'early_queen':
       return `${mv} — the queen comes out early`;
     case 'missed_king_attack':
@@ -354,6 +354,19 @@ function buildCategoryText(input: MomentTextInput): MomentText {
         lesson: "After every opponent move, ask: what does that move attack? Deal with threats before following your own plan.",
       };
     case 'calculation':
+      // The move that decided a loss, with no tactic to name: what it cost and the engine's line, no guess.
+      if (facts.decisiveDrop) {
+        const cost = facts.lostPawns !== undefined ? `This move lost about ${s(facts.lostPawns)} pawns` : 'This move turned the game into a forced loss';
+        return {
+          ...base,
+          question: `This is the move that decided the game. After ${played.san}, what is ${opp}'s strongest reply? Play it on the board.`,
+          predictCorrect: `Exactly — that's the reply that decided the game.`,
+          predictOther: `${opp}'s strongest answer is ${s(Array.isArray(facts.replyLine) ? facts.replyLine[0] : '')}.`,
+          reveal: `${cost}, and you never got back to where you were.${facts.line ? ` Stockfish's line: ${s(facts.line)}.` : ''}${facts.best ? ` It preferred ${s(facts.best)}.` : ''} I can't name a tactic for it, so open it in Analyze to see the reply you missed.`,
+          betterPrompt: `What would you play instead of ${played.san}?`,
+          lesson: "Before you commit, look at your opponent's strongest reply: checks, captures and attacks first.",
+        };
+      }
       return {
         ...base,
         question: `After ${played.san}, what is ${opp}'s strongest reply? Play it on the board.`,

@@ -18,6 +18,7 @@ import { positionCp } from './evaluation';
 import { missedLine, unpunished } from '../coach/turningPoints';
 import { verdictOf } from './engineReview';
 import { findLuckyEscapes } from './luckyEscapes';
+import { decisiveDrop } from './rootCause';
 
 const startTimes = new Map<string, number | undefined>();
 
@@ -189,6 +190,59 @@ export function markUnexplained(findings: Finding[], moves: MoveEval[]) {
   }
 }
 
+const fmtCp = (cp: number) => `${cp > 0 ? '+' : cp < 0 ? '−' : ''}${(Math.abs(cp) / 100).toFixed(1)}`;
+
+/** Engine moves written out with move numbers, the first one played by `color` at move `moveNumber`. */
+export function numberedLine(sans: string[], moveNumber: number, color: Color): string {
+  let n = moveNumber;
+  let c = color;
+  return sans
+    .map((san, k) => {
+      const label = c === 'w' ? `${n}.${san}` : k === 0 ? `${n}...${san}` : san;
+      if (c === 'b') n++;
+      c = c === 'w' ? 'b' : 'w';
+      return label;
+    })
+    .join(' ');
+}
+
+/**
+ * The move that decided a loss, when nothing trusted explains it (no finding, or only a heuristic
+ * guess): it is still the game's lesson, in honest words — what it cost, Stockfish's line and the
+ * move it preferred — and no claimed tactic. Scored as unclassified: it names no mechanism.
+ */
+export function decisiveFallback(findings: Finding[], e: MoveEval, plies: PlyRecord[]): Finding[] {
+  const p = plies[e.ply - 1];
+  if (!p || findings.some((f) => f.kind === 'weakness' && f.ply === e.ply && f.confidence !== 'low' && !isStateFinding(f))) return [];
+  const replyNumber = p.color === 'w' ? p.moveNumber : p.moveNumber + 1;
+  const replyColor: Color = p.color === 'w' ? 'b' : 'w';
+  const line = e.replyLineSan.length ? numberedLine(e.replyLineSan.slice(0, 4), replyNumber, replyColor) : '';
+  const forced = e.cpAfter <= -900;
+  const cost = forced ? 'turned the game into a forced loss' : `lost about ${((e.cpBefore - e.cpAfter) / 100).toFixed(1)} pawns (${fmtCp(e.cpBefore)} → ${fmtCp(e.cpAfter)})`;
+  const best = e.bestSan && !e.isBest ? `${p.moveNumber}${p.color === 'w' ? '.' : '...'}${e.bestSan}` : undefined;
+  return [
+    {
+      kind: 'weakness',
+      category: 'calculation',
+      ply: e.ply,
+      severity: 3,
+      confidence: 'medium',
+      evidence: `${moveLabel(p)} ${cost}, and you never got back to where you were.${line ? ` Stockfish's line: ${line}.` : ''}${best ? ` It preferred ${best}.` : ''} No tactic I can name explains it, so open it in Analyze to see the reply you missed.`,
+      facts: {
+        decisiveDrop: true,
+        move: moveLabel(p),
+        lostPawns: forced ? undefined : Number(((e.cpBefore - e.cpAfter) / 100).toFixed(1)),
+        cpBefore: e.cpBefore,
+        cpAfter: e.cpAfter,
+        replyLine: e.replyLineSan.slice(0, 4),
+        line,
+        bestSan: e.bestSan,
+        best,
+      },
+    },
+  ];
+}
+
 /** Games from real play. Adaptive Coach games record training results, never real-game weaknesses. */
 export const isRealGame = (g: Pick<StoredGame, 'adaptive'>) => !g.adaptive;
 
@@ -224,6 +278,10 @@ export function coachFromPositions(game: StoredGame, positions: PositionEval[], 
   annotatePatterns(findings, patterns, game.plies);
   findings.push(...patternOnlyFindings(findings, patterns, game.plies, moves, game.userColor));
   markUnexplained(findings, moves);
+  // In a loss, the move that decided it is always taught, even when no tactic explains it.
+  const lost = userOutcome(game) === 'loss';
+  const decided = lost ? decisiveDrop(moves, game.userColor) : undefined;
+  if (decided) findings.push(...decisiveFallback(findings, decided, game.plies));
   // Three-part explanations for every credible mistake / missed chance of the user.
   const explanations: Record<number, MoveExplanation> = {};
   for (const f of findings) {
@@ -240,7 +298,7 @@ export function coachFromPositions(game: StoredGame, positions: PositionEval[], 
   // Inaccuracies that allowed a clear tactic the opponent missed: notes only (not findings).
   const taughtPlies = new Set(findings.filter((f) => f.kind === 'weakness' && f.confidence !== 'low' && f.ply > 0).map((f) => f.ply));
   const luckyEscapes = findLuckyEscapes(game.plies, moves, positions, game.userColor, taughtPlies);
-  const built = buildMoments({ gameId: game.id, plies: game.plies, evals: moves, positions, findings, userColor: game.userColor, prior, explanations });
+  const built = buildMoments({ gameId: game.id, plies: game.plies, evals: moves, positions, findings, userColor: game.userColor, prior, explanations, decisivePly: decided?.ply });
   // A blunder the opponent didn't punish says so, after the reveal.
   const moments = built.map((m) => {
     const esc = m.kind === 'mistake' ? unpunished(game.plies, moves, m.ply) : undefined;
@@ -248,7 +306,7 @@ export function coachFromPositions(game: StoredGame, positions: PositionEval[], 
     const missed = missedLine(esc);
     return { ...m, text: { ...m.text, missed, reveal: `${m.text.reveal} In the game, ${missed}` } };
   });
-  const report = buildReport({ plies: game.plies, findings, userColor: game.userColor, prior, contexts, ending: endingNote(game, positions), won: userOutcome(game) === 'win', lost: userOutcome(game) === 'loss', evals: moves, termination: game.headers.termination });
+  const report = buildReport({ plies: game.plies, findings, userColor: game.userColor, prior, contexts, ending: endingNote(game, positions), won: userOutcome(game) === 'win', lost, evals: moves, termination: game.headers.termination });
   const drills = generateDrills(game.id, moments);
   return {
     game: {
