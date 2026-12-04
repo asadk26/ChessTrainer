@@ -17,6 +17,7 @@ import { ActionButton, BoardZone, BottomSheet, CoachBubble, DockSheet, EvalStrip
 import { Icon } from '../components/AppShell';
 import { evalText } from '../../coach/momentContext';
 import { useFindFirst, useLineView } from '../components/ReviewSteps';
+import { useOverlayBack } from '../overlayBack';
 import { useAnalysisBoard, type AnalyzeStart } from '../components/AnalysisBoard';
 import { analyzeStartSide, lessonPendingAt, type AnalyzeSide } from '../components/analysisLogic';
 import { CoachText, HoverProvider } from '../components/CoachText';
@@ -742,6 +743,12 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
   // ---------------------------------------------------------- bottom sheet (Why?, More)
   const [sheet, setSheet] = useState<null | 'more' | 'why'>(null);
   useEffect(() => setSheet(null), [stateKey]);
+  // Back (the header arrow, or the phone / browser gesture) closes what's on top first, in the order
+  // these were opened: Analyze, the line view, the practice board, a sheet. Never leaves the game.
+  useOverlayBack(practicePly !== null, () => setPracticePly(null));
+  useOverlayBack(lineView.active, lineView.close);
+  useOverlayBack(sheet !== null, () => setSheet(null));
+  useOverlayBack(!!analyzeAt, () => setAnalyzeAt(null));
 
   // One short, concrete sentence for the bubble: a detector's board fact first, then Stockfish.
   const plyFinding = ply > 0 ? game.findings.filter((f) => f.ply === ply && f.kind === 'weakness' && f.confidence !== 'low').sort((a, b) => b.severity - a.severity)[0] : undefined;

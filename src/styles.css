@@ -1034,6 +1034,7 @@ body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { mar
 .explore-nav .options-btn { font-size: 1rem; }
 .explore-nav .options-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .analyze-options { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.analyze-back { width: 100%; min-height: 40px; font-weight: 600; }
 .analyze-options .chip.toggle { font-size: 0.78rem; padding: 0.25rem 0.6rem; min-height: 32px; }
 .analyze-options .chip.toggle.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 650; }
 .analyze-options .analyze-side { margin: 0; }

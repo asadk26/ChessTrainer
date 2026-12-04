@@ -9,6 +9,7 @@ import { reviewAgain, setOutcome } from '../actions';
 import { copyText } from '../clipboard';
 import { navigate, useApp } from '../store';
 import { Icon } from './AppShell';
+import { backOr } from '../overlayBack';
 
 export type GameTab = 'summary' | 'review' | 'drills' | 'ai';
 const LABEL: Record<GameTab, string> = { summary: 'Summary', review: 'Guided review', drills: 'Drills', ai: 'AI Coach' };
@@ -20,7 +21,7 @@ export function GameHeader({ game, tab, showTabs, betaOn, llmState }: { game: St
   return (
     <header className="game-header">
       <div className="title-row">
-        <button className="icon-btn plain" aria-label="Back to games" onClick={() => navigate('/games')}>
+        <button className="icon-btn plain" aria-label="Go back" onClick={() => backOr(() => navigate('/games'))}>
           <Icon name="back" />
         </button>
         <h1>

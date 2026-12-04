@@ -320,6 +320,9 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
             ⚙
           </button>
         </div>
+        <button className="btn analyze-back" onClick={onClose}>
+          ← Back to review
+        </button>
         {optionsOpen && (
           <div className="analyze-options" id="analyze-options" role="group" aria-label="Analyze options">
             {both && (
