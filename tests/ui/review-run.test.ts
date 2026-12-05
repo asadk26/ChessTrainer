@@ -1,7 +1,7 @@
 // "Review these in a row": stepping through Insights positions in Guided Review.
 import { describe, expect, it } from 'vitest';
-import { loadRun, nextInRun, runAt, runHref, saveRun, type ReviewRun } from '../src/ui/reviewRun';
-import { parseSheet, sheetHref } from '../src/ui/screens/InsightsMistakes';
+import { loadRun, nextInRun, runAt, runHref, saveRun, type ReviewRun } from '../../src/ui/reviewRun';
+import { parseSheet, sheetHref } from '../../src/ui/screens/InsightsMistakes';
 
 const run: ReviewRun = {
   title: 'Walked into a pin · opening',
