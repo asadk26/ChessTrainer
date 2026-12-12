@@ -167,6 +167,17 @@ const standsAtEnd = (x: Walk, id: string, sq: string, w: number) => x.squares[Ma
 /** The piece still exists at the end of the window. */
 const aliveAtEnd = (x: Walk, id: string, w: number) => !!x.squares[Math.min(w, x.squares.length - 1)]?.get(id);
 
+/** One of your pawns on that square's file, on it or further up the board. */
+const pawnAtOrBeyond = (fen: string, sq: string, mover: Color) => {
+  const r = Number(sq[1]);
+  for (let k = 0; k < 8; k++) {
+    const rank = mover === 'w' ? r + k : r - k;
+    if (rank < 1 || rank > 8) break;
+    if (myPawnOn(fen, `${sq[0]}${rank}`, mover)) return true;
+  }
+  return false;
+};
+
 const myPawnOn = (fen: string, sq: string, mover: Color) => {
   const p = pieceAt(fen, sq);
   return !!p && p.type === 'p' && p.color === mover;
@@ -278,8 +289,9 @@ export function planDiff(input: PlanLines): PlanDiff {
   for (const t of moveNo <= PLAN_LAST_MOVE.center ? centralTargets(input.mover) : []) {
     if (tempoSquares.has(t.square) || myPawnOn(input.fen, t.square, input.mover)) continue;
     const step = A.mine.find((s) => s.k < Math.min(w, PLAN_SOON) && s.piece === 'p' && s.to === t.square);
-    // A pawn that is taken straight back (14.d4 Bxd4) didn't get there in any useful sense.
-    if (!step || !myPawnOn(A.fens[w], t.square, input.mover)) continue;
+    // A pawn that is taken straight back (14.d4 Bxd4) didn't get there in any useful sense; one that
+    // went on (e4, later e5) did.
+    if (!step || !pawnAtOrBeyond(A.fens[w], t.square, input.mover)) continue;
     if (B.fens.slice(0, w + 1).some((f) => myPawnOn(f, t.square, input.mover))) continue;
     reasons.push({ feature: 'center', weight: t.weight, clause: `gets a pawn to ${t.square} (${step.label}); your line doesn't ${inMoves}`, moves: [step.label], squares: [t.square] });
   }
