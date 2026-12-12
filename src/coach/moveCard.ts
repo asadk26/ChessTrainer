@@ -2,6 +2,8 @@
 import { formatCp } from '../analysis/evaluation';
 import { attackersOf, playLine } from '../chess/board';
 import type { Color } from '../domain/types';
+import { SWING_KEYS, type LineComparison } from '../analysis/compareLines';
+import { planText, type PlanExplanation } from '../analysis/planDiff';
 
 /** Evaluations everywhere in the review are from your side; this is said once, in a legend. */
 export const EVAL_LEGEND = 'Numbers are from your side: + means you’re better, − worse (1.0 ≈ a pawn).';
@@ -41,4 +43,31 @@ export function keepsGuardWhy(fenBefore: string, bestUci: string | undefined, sq
   const after = playLine(fenBefore, [bestUci], 1)[0]?.fen;
   if (!after) return undefined;
   return attackersOf(after, square, mover).length >= attackersOf(fenBefore, square, mover).length ? `it keeps ${square} guarded` : undefined;
+}
+
+/**
+ * The card for a small positional slip of yours (planFor): Stockfish's plan in words when the two
+ * lines show a clear contrast; otherwise a concrete reason from the line comparison (material, king
+ * safety…) when it has one; otherwise the honest fallback. Never needs the AI coach.
+ */
+export function positionalCardLine(c: {
+  move: string;
+  label: string;
+  plan: PlanExplanation;
+  /** The existing comparison's reason, only when it is concrete (SWING_KEYS). */
+  concreteWhy?: string;
+  bestSan: string;
+  bestCp: number;
+  playedCp: number;
+}): { text: string; source: 'plan' | 'concrete' | 'fallback' } {
+  const evals = `(${formatCp(c.bestCp)} vs ${formatCp(c.playedCp)})`;
+  if (c.plan.kind === 'plan') return { text: `${c.move} — ${c.label}. ${planText(c.plan)} ${evals}`, source: 'plan' };
+  if (c.concreteWhy) return { text: moveCardLine({ move: c.move, label: c.label, bestSan: c.bestSan, why: c.concreteWhy, bestCp: c.bestCp, playedCp: c.playedCp }), source: 'concrete' };
+  return { text: `${c.move} — ${c.label}. ${planText(c.plan)} ${evals}`, source: 'fallback' };
+}
+
+/** The comparison's "why", only when it rests on something concrete (material, king, a piece lost…). */
+export function concreteWhy(cmp: LineComparison | undefined): string | undefined {
+  if (!cmp?.clear || !cmp.why) return undefined;
+  return cmp.reasons.some((r) => r.favors === 'preferred' && SWING_KEYS.includes(r.key)) ? cmp.why : undefined;
 }

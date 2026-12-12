@@ -27,6 +27,19 @@ function SquareBadge({ square, cls, orientation }: { square: string; cls: MoveCl
   );
 }
 
+/** A numbered marker on a square (the steps of a plan), bottom-left corner. */
+function SquareNumber({ square, n, orientation }: { square: string; n: string; orientation: Color }) {
+  const f = square.charCodeAt(0) - 97;
+  const r = Number(square[1]) - 1;
+  const col = orientation === 'w' ? f : 7 - f;
+  const row = orientation === 'w' ? 7 - r : r;
+  return (
+    <span className="plan-num square-number" style={{ left: `${col * 12.5}%`, top: `${(row + 1) * 12.5}%` }} aria-hidden="true">
+      {n}
+    </span>
+  );
+}
+
 export const ARROW_COLORS: Record<Arrow['color'], string> = {
   played: 'rgba(214, 128, 38, 0.85)',
   best: 'rgba(46, 140, 92, 0.88)',
@@ -56,6 +69,8 @@ export interface BoardProps {
   fen: string;
   orientation: Color;
   arrows?: Arrow[];
+  /** Numbered markers (the steps of a plan) on the arrows' target squares. */
+  numbers?: { square: string; n: string }[];
   highlights?: { square: string; tone: 'danger' | 'good' | 'focus' | 'last' }[];
   lastMove?: { from: string; to: string };
   /** When set, the side that may move pieces; the callback returns false to refuse the move. */
@@ -82,7 +97,7 @@ interface Pending {
 }
 
 /** Chessboard with arrows/highlights; drag-and-drop and tap-tap both always work. */
-export function Board({ fen, orientation, arrows = [], highlights = [], lastMove, movable, onMove, badge, size, notation = true }: BoardProps) {
+export function Board({ fen, orientation, arrows = [], numbers = [], highlights = [], lastMove, movable, onMove, badge, size, notation = true }: BoardProps) {
   const hover = useHover();
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const frame = useRef<HTMLDivElement>(null);
@@ -262,6 +277,9 @@ export function Board({ fen, orientation, arrows = [], highlights = [], lastMove
         animationDuration={animate}
       />
       {badge && <SquareBadge {...badge} orientation={orientation} />}
+      {numbers.map((x) => (
+        <SquareNumber key={`${x.square}:${x.n}`} square={x.square} n={x.n} orientation={orientation} />
+      ))}
       {interactive && (
         <div
           ref={layer}

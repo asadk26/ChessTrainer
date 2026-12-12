@@ -1129,3 +1129,18 @@ body:has(.gr.exploring) .game-header, body:has(.walk-analyze) .game-header { mar
 .position-list .btn.small { flex: none; padding: 0.3rem 0.75rem; }
 .position-list > .btn { justify-self: start; }
 .variation-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; } .variation-head p { margin: 0; }
+
+/* "Show the plan": numbered steps of Stockfish's plan for your side */
+.plan-num {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 1.45em; height: 1.45em; padding: 0 0.2em;
+  border-radius: 999px; background: rgba(60, 108, 196, 0.95); color: #fff; font-weight: 700; font-size: 0.72rem; line-height: 1;
+}
+.square-number {
+  position: absolute; z-index: 3; pointer-events: none; transform: translate(18%, -118%);
+  font-size: clamp(0.58rem, 2.3vw, 0.8rem); border: 2px solid #fff;
+}
+.plan-box { margin: 0.25rem 0 0.4rem; }
+.plan-text { margin: 0 0 0.35rem; }
+.plan-moves { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; font-weight: 600; }
+.plan-moves li { display: inline-flex; align-items: center; gap: 0.3rem; }
+.move-card .show-plan { display: block; margin-top: 0.4rem; }

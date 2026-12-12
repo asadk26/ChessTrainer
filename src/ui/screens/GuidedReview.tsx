@@ -30,7 +30,8 @@ import { engineNotes, verdictOf } from '../../analysis/engineReview';
 import { closeToBest, evaluateMove, markMomentDone, markReviewed } from '../actions';
 import { usesEngineReply } from '../../analysis/moments';
 import { seenBefore } from '../../coach/seenBefore';
-import { EVAL_LEGEND, betterLine, keepsGuardWhy, moveCardLine } from '../../coach/moveCard';
+import { EVAL_LEGEND, betterLine, concreteWhy, keepsGuardWhy, moveCardLine, positionalCardLine } from '../../coach/moveCard';
+import { planFor, planText } from '../../analysis/planDiff';
 import { navigate, useApp } from '../store';
 
 const uciArrow = (uci: string, color: Arrow['color']): Arrow => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), color });
@@ -635,10 +636,25 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
   const guardFinding = cardCls ? game.findings.find((f) => f.ply === ply && f.facts.pattern === 'removed_defender' && f.facts.patternSide === 'refutation' && Number(f.facts.worsePly ?? ply) === ply) : undefined;
   const guardWhy = guardFinding && current ? keepsGuardWhy(current.fenBefore, evalAt?.bestUci, guardFinding.facts.patternSquare as string | undefined, current.color) : undefined;
   const cardWhy = guardWhy ?? cardCmp?.comparison?.why;
+  // A small positional slip: Stockfish's plan in words (or a concrete reason, or the honest fallback).
+  const plan = useMemo(() => (cardCls ? planFor(game, ply) : undefined), [cardCls, game, ply]);
   const cardLine =
     cardCls && evalAt && current
-      ? moveCardLine({ move: moveLabel(current), label: CLASS_LABEL[cardCls], bestSan: evalAt.bestSan!, why: cardWhy, bestCp: evalAt.cpBefore, playedCp: evalAt.cpAfter })
+      ? plan
+        ? positionalCardLine({ move: moveLabel(current), label: CLASS_LABEL[cardCls], plan, concreteWhy: guardWhy ?? concreteWhy(cardCmp?.comparison), bestSan: evalAt.bestSan!, bestCp: evalAt.cpBefore, playedCp: evalAt.cpAfter }).text
+        : moveCardLine({ move: moveLabel(current), label: CLASS_LABEL[cardCls], bestSan: evalAt.bestSan!, why: cardWhy, bestCp: evalAt.cpBefore, playedCp: evalAt.cpAfter })
       : undefined;
+  /** "Show the plan": Analyze before your move, Stockfish's moves for your side as numbered arrows. */
+  const showPlan = () => {
+    if (!plan || !current) return;
+    setSheet(null);
+    setAnalyzeAt({
+      key: `plan:${ply}:${Date.now()}`,
+      initial: 'before',
+      before: { fen: current.fenBefore, label: `before ${moveLabel(current)}`, plan: { moves: plan.planMoves, text: planText(plan) } },
+      after: { fen: current.fenAfter, label: `after ${moveLabel(current)}` },
+    });
+  };
 
   // ---------------------------------------------------------- play-through
   // The move just played (orange for yours, red for theirs) and, when it wasn't as good,
@@ -669,6 +685,11 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
           <div className="move-caption move-card">
             <CoachText text={cardLine} />
             {momentAt.has(ply) && doneIds.has(momentAt.get(ply)!.id) && <span className="muted"> · reviewed ✓</span>}
+            {plan && (
+              <button className="btn ghost small show-plan" onClick={showPlan}>
+                Show the plan
+              </button>
+            )}
           </div>
           {luckyHere && (
             <div className="ply-note lucky-note">

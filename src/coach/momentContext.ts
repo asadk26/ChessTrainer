@@ -9,6 +9,7 @@ import { BAND_LABEL, bandChange, bandOf } from '../analysis/evalBand';
 import { QUALITY_LABEL, gapBetween, qualityOf, qualityOfGap, rankCandidates } from '../analysis/moveQuality';
 import { lineToPoint } from '../analysis/linePoint';
 import { compareLines } from '../analysis/compareLines';
+import { planFacts, planFor } from '../analysis/planDiff';
 import { buildContexts } from '../analysis/context';
 import { CATEGORIES, THEMES } from '../domain/categories';
 import { themeOf, countsAsPattern } from './report';
@@ -129,6 +130,8 @@ export function buildMomentContext(game: StoredGame, ply: number, opts: { rating
   const here = game.findings.filter((f) => (f.ply === ply || f.relatedPlies?.includes(ply)) && f.confidence !== 'low');
   const swing = bandChange(bestCp, playedCp);
   const expl = game.explanations?.[ply];
+  const plan = isUser ? planFor(game, ply) : undefined;
+  if (plan) for (const l of [plan.bestLine, plan.playedLine]) add(l.split(' ').map((t) => t.replace(/^\d+\.(\.\.)?/, '')).filter(Boolean));
   const mat = materialBalance(played.fenBefore, me);
 
   const facts = {
@@ -162,6 +165,8 @@ export function buildMomentContext(game: StoredGame, ply: number, opts: { rating
     detectedFeatures: here.map((f) => ({ kind: f.kind, type: f.kind === 'weakness' ? CATEGORIES[f.category as keyof typeof CATEGORIES]?.label : f.category, note: f.evidence })),
     builtInCoachExplanation: expl ? { intent: expl.intent, problem: expl.problem, whyBetter: expl.better } : null,
     recentRecurringPatterns: recurringPatterns(opts.prior, here),
+    // A small positional slip: the plan comparison, computed without AI. The only positional reasons allowed.
+    planFacts: plan ? planFacts(plan) : null,
   };
   // Concrete engine and board facts: the explanation must cite at least one of these.
   const bestUci = before.lines[0].pv[0];

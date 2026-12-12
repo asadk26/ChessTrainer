@@ -503,7 +503,7 @@ function compareCore(input: CompareInput, cuts?: { a: number; b: number; materia
 }
 
 /** Reasons that can account for a swing of an inaccuracy or more. */
-const SWING_KEYS = ['material', 'mate', 'our_king', 'opp_king', 'our_hanging', 'opp_hanging', 'opp_queen', 'queens'];
+export const SWING_KEYS = ['material', 'mate', 'our_king', 'opp_king', 'our_hanging', 'opp_hanging', 'opp_queen', 'queens'];
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 

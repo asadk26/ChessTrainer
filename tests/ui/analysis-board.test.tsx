@@ -196,4 +196,32 @@ describe('Analyze board', () => {
     expect(host.querySelectorAll('.explore-line .ms-move.engine')).toHaveLength(2);
     expect(line()).toHaveLength(5);
   });
+
+  it('"Show the plan": your moves from Stockfish\'s line as numbered arrows, with the words, until you move', async () => {
+    const { planNumbers } = await import('../../src/ui/components/AnalysisBoard');
+    const plan = {
+      text: 'Stockfish preferred 10.Qxc3: it castles…',
+      moves: [
+        { uci: 'b3c3', label: '10.Qxc3' },
+        { uci: 'c1b2', label: '11.Bb2' },
+        { uci: 'c3e5', label: '12.Qe5' },
+        { uci: 'b2e5', label: '13.Bxe5' },
+      ],
+    };
+    await open({ key: 'plan', initial: 'before', before: { fen: START, label: 'before 10.dxc3', plan }, after: { fen: after('d2c3'), label: 'after 10.dxc3' } });
+    expect(host.querySelector('.plan-text')?.textContent).toBe(plan.text);
+    expect([...host.querySelectorAll('.plan-moves li')].map((li) => li.textContent?.trim())).toEqual(['1 10.Qxc3', '2 11.Bb2', '3 12.Qe5', '4 13.Bxe5']);
+    expect(latest.panels!.board.arrows?.map((a) => `${a.from}${a.to}:${a.color}`)).toEqual(['b3c3:guess', 'c1b2:guess', 'c3e5:guess', 'b2e5:guess']);
+    // Two steps ending on e5 share one marker.
+    expect(latest.panels!.board.numbers).toEqual([
+      { square: 'c3', n: '1' },
+      { square: 'b2', n: '2' },
+      { square: 'e5', n: '3·4' },
+    ]);
+    expect(planNumbers([{ uci: 'e2e4' }])).toEqual([{ square: 'e4', n: '1' }]);
+    // Once you move, it's your analysis again: no plan arrows.
+    await move('b3c3');
+    expect(host.querySelector('.plan-text')).toBeNull();
+    expect(latest.panels!.board.numbers).toBeUndefined();
+  });
 });

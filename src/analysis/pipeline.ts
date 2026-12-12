@@ -19,6 +19,8 @@ import { missedLine, unpunished } from '../coach/turningPoints';
 import { verdictOf } from './engineReview';
 import { findLuckyEscapes } from './luckyEscapes';
 import { decisiveDrop } from './rootCause';
+import { HEURISTIC_CATEGORIES } from './heuristic';
+import { PLAN_WINDOW, plansToExtend } from './planDiff';
 
 const startTimes = new Map<string, number | undefined>();
 
@@ -169,10 +171,7 @@ function patternOnlyFindings(findings: Finding[], patterns: NonNullable<StoredGa
  * A move that loses a mistake's worth or more needs a concrete reason (a tactic, a lost piece);
  * one of these on its own would be a guess, and a wrong lesson is worse than none.
  */
-const HEURISTIC: string[] = [
-  'premature_attack', 'pointless_check', 'inefficient_moves', 'development', 'early_queen', 'central_tension', 'premature_capture',
-  'poor_trade', 'pawn_structure', 'passive_piece', 'piece_to_rim', 'king_pawns', 'missed_king_attack', 'failure_to_simplify', 'hunting_material',
-];
+const HEURISTIC = HEURISTIC_CATEGORIES;
 
 /**
  * When the only reason found for a mistake or blunder (on the app's own scale) is a heuristic one,
@@ -342,8 +341,41 @@ export async function analyzeGame(
   const { positions } = await analyzeWithEngine(game.plies, engine, { depth: opts.depth, onProgress: opts.onProgress });
   const base = { ...game, analysis: game.analysis ?? { depth: opts.depth, engine: engine.name, analyzedAt: 0, positions: [], moves: [] } };
   const res = await deepenCritical(base, positions, engine, opts.prior, opts.onProgress);
+  await extendPlanLines(res.game, engine);
   res.game.analysis!.engine = engine.name;
   return res;
+}
+
+/** Depth of the quick search that lengthens a short line for the plan comparison. */
+export const PLAN_EXT_DEPTH = 10;
+
+/**
+ * Small positional slips are explained by comparing about ten half-moves of each line (planDiff).
+ * Where the stored line is shorter, one quick search from its last position continues it (stored as
+ * `planExt`, read only by that comparison). A handful of positions per game at most.
+ */
+export async function extendPlanLines(game: StoredGame, engine: Engine): Promise<number> {
+  const positions = game.analysis?.positions;
+  if (!positions) return 0;
+  let n = 0;
+  for (const { index } of plansToExtend(game)) {
+    const pos = positions[index];
+    const pv = [...(pos?.lines[0]?.pv ?? []), ...(pos?.planExt ?? [])];
+    if (!pos || !pv.length) continue;
+    const frames = playLine(pos.fen, pv);
+    if (frames.length !== pv.length) continue;
+    try {
+      const more = await engine.analyse(frames[frames.length - 1].fen, { depth: PLAN_EXT_DEPTH, multiPv: 1 });
+      const ext = more.lines[0]?.pv ?? [];
+      if (ext.length) {
+        pos.planExt = [...(pos.planExt ?? []), ...ext].slice(0, PLAN_WINDOW);
+        n++;
+      }
+    } catch {
+      // No extension: the comparison uses the shorter lines (or says it can't tell).
+    }
+  }
+  return n;
 }
 
 /** Critical teaching moments get a deeper look; ordinary moves keep the fast analysis. */

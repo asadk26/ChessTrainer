@@ -45,6 +45,8 @@ export interface AnalyzePosition {
   label: string;
   /** A lesson you haven't tried starts from here: arrows start hidden. */
   spoiler?: boolean;
+  /** "Show the plan": Stockfish's moves for your side, drawn as numbered arrows here, with the words. */
+  plan?: { moves: { uci: string; label: string }[]; text: string };
 }
 
 export interface AnalyzeStart {
@@ -73,6 +75,13 @@ interface EvalEntry {
 }
 
 const arrowOf = (uci: string, color: Arrow['color']): Arrow => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), color });
+/** One marker per target square: "2" or, when two steps land on the same square, "1·3". */
+export function planNumbers(moves: { uci: string }[]): { square: string; n: string }[] {
+  const by = new Map<string, number[]>();
+  moves.forEach((m, i) => by.set(m.uci.slice(2, 4), [...(by.get(m.uci.slice(2, 4)) ?? []), i + 1]));
+  return [...by].map(([square, ns]) => ({ square, n: ns.join('·') }));
+}
+
 const turnOf = (fen: string): Color => (fen.split(' ')[1] === 'b' ? 'b' : 'w');
 const usable = (e: EvalEntry | undefined) => !!e?.pos && (e.done || e.pos.depth >= SHOW_FROM_DEPTH) && (!!e.pos.terminal || e.pos.lines.length > 0);
 
@@ -239,6 +248,7 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
           ? `${sideEvalText(you === 'w' ? whiteCp : -whiteCp, you)} · ${sideName} to move`
           : `${sideName} to move`;
   const both = !!start.before && !!start.after;
+  const planHere = cursor === 0 && origin.plan?.moves.length ? origin.plan : undefined;
 
   const panels: Panels = {
     board: {
@@ -247,7 +257,9 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
       movable: gameOver || waitingForReply ? undefined : turn,
       onMove,
       lastMove: last ? { from: last.from, to: last.to } : undefined,
-      arrows: tops.map((t, i) => arrowOf(t.uci, colors[i])),
+      // At the start of a plan, the plan's arrows (numbered) instead of Stockfish's top move.
+      arrows: planHere ? planHere.moves.map((m) => arrowOf(m.uci, 'guess')) : tops.map((t, i) => arrowOf(t.uci, colors[i])),
+      numbers: planHere ? planNumbers(planHere.moves) : undefined,
       badge: last && verdict ? { square: last.to, cls: verdict.quality } : undefined,
     },
     prompt: (
@@ -259,6 +271,18 @@ export function useAnalysisBoard({ start, orientation, you, onClose }: AnalyzeOp
             ✕
           </button>
         </div>
+        {planHere && (
+          <div className="plan-box">
+            <p className="plan-text">{planHere.text}</p>
+            <ol className="plan-moves" aria-label="Stockfish's plan for you">
+              {planHere.moves.map((m, i) => (
+                <li key={m.uci + i}>
+                  <span className="plan-num">{i + 1}</span> {m.label}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
         {verdict ? (
           <p className={`analyze-verdict qb-text-${verdict.quality}`} role="status">
             {verdict.text}

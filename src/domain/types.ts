@@ -74,6 +74,11 @@ export interface PositionEval {
   luft?: { cp: number; depth: number };
   /** Live analysis only: the search was cancelled before it finished (lines are partial). */
   aborted?: boolean;
+  /**
+   * A quick search's continuation of lines[0].pv, when it was too short for the plan comparison of a
+   * small positional slip (planDiff). Only that comparison reads it.
+   */
+  planExt?: string[];
 }
 
 // -------------------------------------------------------------- analysis ---
