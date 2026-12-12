@@ -30,7 +30,7 @@ import { engineNotes, verdictOf } from '../../analysis/engineReview';
 import { closeToBest, evaluateMove, markMomentDone, markReviewed } from '../actions';
 import { usesEngineReply } from '../../analysis/moments';
 import { seenBefore } from '../../coach/seenBefore';
-import { EVAL_LEGEND, betterLine, concreteWhy, keepsGuardWhy, moveCardLine, positionalCardLine } from '../../coach/moveCard';
+import { EVAL_LEGEND, betterLine, concreteWhy, keepsGuardWhy, moveCardLine, positionalBubbleLine, positionalCardLine } from '../../coach/moveCard';
 import { planFor, planText } from '../../analysis/planDiff';
 import { navigate, useApp } from '../store';
 
@@ -792,7 +792,9 @@ export function GuidedReview({ game, initialPly, explore = false }: { game: Stor
                   ? `As good as Stockfish's ${evalAt.bestSan}.`
                   : verdict === 'good'
                     ? `${evalAt.bestSan} (green arrow) was a little more precise.`
-                    : cardLine
+                    : cardLine && plan
+                      ? positionalBubbleLine({ plan, concreteWhy: guardWhy ?? concreteWhy(cardCmp?.comparison), bestSan: evalAt.bestSan })
+                      : cardLine
                       ? betterLine(`${evalAt.bestSan} (green arrow)`, cardWhy)
                       : `Stockfish preferred ${evalAt.bestSan} (green arrow).`
                 : cls === 'great'

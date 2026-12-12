@@ -66,6 +66,17 @@ export function positionalCardLine(c: {
   return { text: `${c.move} — ${c.label}. ${planText(c.plan)} ${evals}`, source: 'fallback' };
 }
 
+/**
+ * The bubble's one sentence for the same move, so it never contradicts the card: the plan's main
+ * reason, else the concrete reason, else an honest "small difference".
+ */
+export function positionalBubbleLine(c: { plan: PlanExplanation; concreteWhy?: string; bestSan: string }): string {
+  const best = `${c.bestSan} (green arrow)`;
+  if (c.plan.kind === 'plan' && c.plan.reasons[0]) return betterLine(best, `it ${c.plan.reasons[0].clause}`);
+  if (c.concreteWhy) return betterLine(best, c.concreteWhy);
+  return `Stockfish preferred ${best} — a small difference, with no simple reason.`;
+}
+
 /** The comparison's "why", only when it rests on something concrete (material, king, a piece lost…). */
 export function concreteWhy(cmp: LineComparison | undefined): string | undefined {
   if (!cmp?.clear || !cmp.why) return undefined;

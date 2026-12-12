@@ -16,7 +16,7 @@ import {
 } from '../src/analysis/planDiff';
 import { coachFromPositions } from '../src/analysis/pipeline';
 import { playLine } from '../src/chess/board';
-import { positionalCardLine } from '../src/coach/moveCard';
+import { positionalBubbleLine, positionalCardLine } from '../src/coach/moveCard';
 import type { Finding, MoveEval, PlyRecord, PositionEval } from '../src/domain/types';
 import { fixtureGame } from './helpers';
 
@@ -187,6 +187,12 @@ describe('the card', () => {
     expect(positionalCardLine({ move: '8.d3', label: 'Inaccuracy', plan: fb, bestSan: 'b3', bestCp: 101, playedCp: 0 }).text).toBe(
       "8.d3 — Inaccuracy. Stockfish preferred 8.b3. Small difference — nothing simple explains it within the next 5 moves. See Stockfish's plan on the board. (+1.0 vs 0.0)",
     );
+  });
+  it("the bubble above the board says the same thing as the card, in one sentence", () => {
+    expect(positionalBubbleLine({ plan: base, bestSan: 'b3' })).toBe("b3 (green arrow) was stronger: it gets a pawn to d4 (9.d4); your line doesn't in the next 5 moves.");
+    const fb: PlanExplanation = { ...base, kind: 'fallback', reasons: [], fallbackWhy: 'no_contrast' };
+    expect(positionalBubbleLine({ plan: fb, concreteWhy: 'it wins a pawn', bestSan: 'b3' })).toBe('b3 (green arrow) was stronger: it wins a pawn.');
+    expect(positionalBubbleLine({ plan: fb, bestSan: 'b3' })).toBe('Stockfish preferred b3 (green arrow) — a small difference, with no simple reason.');
   });
   it('the AI coach gets the same facts, never the source of them', () => {
     const f = planFacts(base);
